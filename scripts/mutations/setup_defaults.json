@@ -1,0 +1,9 @@
+[
+ {
+  "file": "engine/app/src/views/setup_defaults.rs",
+  "name": "a new account gets no default cutoff, an existing one does",
+  "old": "    if new_account && saved_cutoff(prefs).is_none() {\n",
+  "new": "    if !new_account && saved_cutoff(prefs).is_none() {\n",
+  "test": "cargo:flexweek-app:views_setup_defaults:a_fresh_anytime_account_gets_ten_pm"
+ }
+]

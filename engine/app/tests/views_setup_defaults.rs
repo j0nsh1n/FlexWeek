@@ -45,7 +45,10 @@ fn minutes_of(start: &Value) -> i64 {
 fn fresh_anytime_account(db: &TestDb, name: &str, new_account: bool) -> i64 {
     let user = db.account(name);
     let mut prefs = read_preferences(&db.path, user).unwrap();
-    assert!(prefs["day_cutoff"].is_null(), "a fresh account has no cutoff of its own");
+    assert!(
+        prefs["day_cutoff"].is_null(),
+        "a fresh account has no cutoff of its own"
+    );
     for (key, value) in new_account_updates(Some(&prefs), new_account) {
         prefs[key] = value;
     }
@@ -57,7 +60,10 @@ fn fresh_anytime_account(db: &TestDb, name: &str, new_account: bool) -> i64 {
 fn a_fresh_anytime_account_gets_ten_pm() {
     let db = TestDb::new("setup-defaults-anytime");
     let user = fresh_anytime_account(&db, "ana", true);
-    assert_eq!(read_preferences(&db.path, user).unwrap()["day_cutoff"], "22:00");
+    assert_eq!(
+        read_preferences(&db.path, user).unwrap()["day_cutoff"],
+        "22:00"
+    );
 }
 
 #[test]
@@ -92,9 +98,10 @@ fn setup_names_the_default_only_while_it_is_the_cutoff() {
         CUTOFF_NOTE,
         "Homework is planned no later than 10:00 PM. You can change this in Settings."
     );
-    assert_eq!(cutoff_note("22:00"), CUTOFF_NOTE);
-    assert_eq!(cutoff_note("21:00"), "");
-    assert_eq!(cutoff_note(""), "");
+    assert_eq!(cutoff_note("22:00", true), CUTOFF_NOTE);
+    assert_eq!(cutoff_note("21:00", true), "");
+    assert_eq!(cutoff_note("", true), "");
+    assert_eq!(cutoff_note("22:00", false), "");
 }
 
 #[test]
@@ -103,7 +110,9 @@ fn plan_puts_nothing_after_ten_pm_on_a_fresh_account() {
     let user = fresh_anytime_account(&db, "cam", true);
     let trace = solve(&db, user, homework(60, false));
     assert!(
-        placed(&trace).iter().all(|block| minutes_of(&block["start"]) + 60 <= 22 * 60),
+        placed(&trace)
+            .iter()
+            .all(|block| minutes_of(&block["start"]) + 60 <= 22 * 60),
         "{trace}"
     );
     let short = solve(&db, user, homework(30, false));
@@ -118,7 +127,9 @@ fn place_now_puts_nothing_after_ten_pm_on_a_fresh_account() {
     let user = fresh_anytime_account(&db, "dee", true);
     let trace = solve(&db, user, homework(60, true));
     assert!(
-        placed(&trace).iter().all(|block| minutes_of(&block["start"]) + 60 <= 22 * 60),
+        placed(&trace)
+            .iter()
+            .all(|block| minutes_of(&block["start"]) + 60 <= 22 * 60),
         "{trace}"
     );
 }

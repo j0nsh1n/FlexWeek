@@ -37,9 +37,9 @@ pub fn starting_cutoff(saved: Option<&str>, new_account: bool) -> String {
     }
 }
 
-/// The line under the study-hours cards: only while it is true of the cutoff now picked.
-pub fn cutoff_note(cutoff: &str) -> &'static str {
-    if cutoff == NEW_ACCOUNT_CUTOFF {
+/// The line under the study-hours cards: only on that step, and only while it is true of the cutoff now picked.
+pub fn cutoff_note(cutoff: &str, on_study_step: bool) -> &'static str {
+    if on_study_step && cutoff == NEW_ACCOUNT_CUTOFF {
         CUTOFF_NOTE
     } else {
         ""
