@@ -49,6 +49,11 @@ pub enum PendingStep {
         then: Vec<PendingStep>,
     },
     ReloadOpen,
+    /// Read the open week again without discarding unsaved edits, then these steps only when no read
+    /// started.
+    ReloadKept {
+        then: Vec<PendingStep>,
+    },
     RunWaiting,
 }
 
@@ -85,6 +90,10 @@ impl PendingStep {
                 "then": then.iter().map(Self::to_json).collect::<Vec<_>>(),
             }),
             Self::ReloadOpen => json!({"kind": "reload_open"}),
+            Self::ReloadKept { then } => json!({
+                "kind": "reload_kept",
+                "then": then.iter().map(Self::to_json).collect::<Vec<_>>(),
+            }),
             Self::RunWaiting => json!({"kind": "run_waiting"}),
         }
     }
@@ -390,6 +399,9 @@ pub struct PostPending {
     pub refollow: bool,
     pub wrote_open: bool,
     pub first_weekday: i64,
+    /// A refused save named a homework deleted elsewhere while the student kept editing: the week is
+    /// read again once those edits are saved.
+    pub reload_kept: bool,
 }
 
 pub struct SolveCommitInput<'a> {

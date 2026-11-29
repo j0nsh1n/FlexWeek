@@ -44,6 +44,7 @@ fn kinds(steps: &[PendingStep]) -> Vec<&str> {
             PendingStep::LoadDestination { .. } => "load_destination",
             PendingStep::Refollow { .. } => "refollow",
             PendingStep::ReloadOpen => "reload_open",
+            PendingStep::ReloadKept { .. } => "reload_kept",
             PendingStep::RunWaiting => "run_waiting",
         })
         .collect()
@@ -60,6 +61,7 @@ fn saved(planned: bool) -> PostPending {
         refollow: false,
         wrote_open: false,
         first_weekday: 0,
+        reload_kept: false,
     }
 }
 
@@ -352,6 +354,26 @@ fn a_plans_words_are_toasted_before_its_undo_again() {
     assert_eq!(flow.split_whole, vec!["s-essay".to_string()]);
     assert!(flow.split_planned.is_empty());
     assert!(!kinds(&flow.post_pending_ok(&saved(false)).unwrap()).contains(&"say_status"));
+}
+
+#[test]
+fn a_save_owing_a_reload_reads_the_open_week_without_discarding_edits() {
+    let mut flow = PlanFlow::default();
+    let mut input = saved(false);
+    input.reload_kept = true;
+    let steps = flow.post_pending_ok(&input).unwrap();
+    match steps.last().unwrap() {
+        PendingStep::ReloadKept { then } => assert_eq!(kinds(then), vec!["run_waiting"]),
+        other => panic!("expected the kept reload, got {other:?}"),
+    }
+    // A save that opens another week reads that week; the reload is not asked of it.
+    input.destination = json!("2026-11-09");
+    let steps = flow.post_pending_ok(&input).unwrap();
+    assert_eq!(kinds(&steps).last(), Some(&"load_destination"));
+    assert!(!kinds(&steps).contains(&"reload_kept"));
+    // Without the debt a save ends as before.
+    let steps = flow.post_pending_ok(&saved(false)).unwrap();
+    assert!(!kinds(&steps).contains(&"reload_kept"));
 }
 
 #[test]

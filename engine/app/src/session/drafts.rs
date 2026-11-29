@@ -767,6 +767,7 @@ impl Drafts {
             "drafts_travel" => self.travel(flag(command, "redo")?, busy),
             "drafts_save" => self.save(command),
             "drafts_drop_refused" => Ok(json!({ "dropped": self.drop_refused() })),
+            "drafts_refusal_reload" => Ok(json!({ "words": null, "reload": false })),
             "drafts_attempt" => self.attempt(command),
             "drafts_preview_attempt" => {
                 self.put("preview_attempt", json!(text(command, "key")?));

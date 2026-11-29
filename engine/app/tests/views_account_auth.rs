@@ -310,6 +310,25 @@ fn sign_in_refuses_a_password_over_the_services_maximum_under_the_password_box()
 }
 
 #[test]
+fn sign_in_refuses_a_username_outside_the_services_rule_under_the_username_box() {
+    let hint = "Use 3 to 32 letters, numbers or underscores, with no spaces.";
+    for name in ["jo hn", "ab", &"a".repeat(33)] {
+        let mut state = AuthState::new(false, false, true);
+        state.set_username(name.to_string());
+        state.set_password("twelve_chars".into());
+        assert_eq!(state.submit().unwrap(), SubmitAction::Problem, "{name}");
+        assert_eq!(state.username_problem(), hint, "{name}");
+    }
+    let mut state = AuthState::new(false, false, true);
+    state.set_username("Jo_hn".into());
+    state.set_password("twelve_chars".into());
+    assert!(matches!(
+        state.submit().unwrap(),
+        SubmitAction::Login { .. }
+    ));
+}
+
+#[test]
 fn submit_does_nothing_outside_auth_phases() {
     for phase in ["opening", "recovery", "setup", "app"] {
         let mut state = AuthState::new(false, false, true);
