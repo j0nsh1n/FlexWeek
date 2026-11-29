@@ -257,7 +257,45 @@ Item {
 
     HoverHandler { enabled: cell.canOpen; cursorShape: Qt.PointingHandCursor }
     // A block can lie over another: the one on top takes the tap, so the one under it does not open too.
-    TapHandler { enabled: cell.canOpen; gesturePolicy: TapHandler.WithinBounds; onTapped: cell.opened() }
+    TapHandler {
+        enabled: cell.canOpen
+        gesturePolicy: TapHandler.WithinBounds
+        onTapped: (point) => {
+            cell.holdSecondClick(point.scenePosition)
+            cell.opened()
+        }
+    }
+    // The Edit sheet opens on the first click of a double-click, so the second click would land on whatever
+    // the sheet then has under that spot: its scrim, Cancel, Delete, a day chip. For one double-click
+    // interval, a press next to the opening click goes nowhere; a press farther away is a normal click.
+    function holdSecondClick(spot) {
+        var host = cell.Window.window ? cell.Window.window.contentItem : null
+        if (host)
+            doubleClickHold.createObject(host, { spotX: spot.x, spotY: spot.y })
+    }
+    Component {
+        id: doubleClickHold
+        Item {
+            id: hold
+            property real spotX: 0
+            property real spotY: 0
+            anchors.fill: parent
+            z: 100000
+            MouseArea {
+                anchors.fill: parent
+                onPressed: (mouse) => {
+                    var at = mapToItem(null, mouse.x, mouse.y)
+                    mouse.accepted = Math.hypot(at.x - hold.spotX, at.y - hold.spotY)
+                                     <= Application.styleHints.mouseDoubleClickDistance
+                }
+            }
+            Timer {
+                running: true
+                interval: Application.styleHints.mouseDoubleClickInterval
+                onTriggered: hold.destroy()
+            }
+        }
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
         enabled: cell.canOpen
