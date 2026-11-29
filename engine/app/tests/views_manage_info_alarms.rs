@@ -8,8 +8,9 @@ use flexweek_app::views::copy::{
     HELP_PLANNING_MATERIAL, HELP_SCREENS, READ_FAILED,
 };
 use flexweek_app::views::manage_info_alarms::{
-    self, AlarmDraft, BAD_LINK, DATA_ACTIONS, DAY_EXPORT_FILENAME, FULL, MAX_ALARMS, NO_DAY,
-    NO_LOCATION, NOT_SAVED, RESTORE_FIRST, RingState, SELECT_DAY_FIRST, WeekImportDecision,
+    self, AccountActPlan, AccountPending, AccountSheetState, AccountStatusOutcome, AlarmDraft,
+    BAD_LINK, DATA_ACTIONS, DAY_EXPORT_FILENAME, FULL, MAX_ALARMS, NO_DAY, NO_LOCATION, NOT_SAVED,
+    RESTORE_FIRST, RingState, SELECT_DAY_FIRST, WeekImportDecision,
 };
 use flexweek_engine::ErrorKind;
 use flexweek_engine::desk::files::EXPORT_FORMAT;
@@ -702,4 +703,285 @@ fn wrong_shaped_inputs_return_errors() {
 
     let err = manage_info_alarms::update_form(&json!({}), "1.0.0", &json!({})).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Key);
+}
+
+const NEED_PASSWORD: &str = "Type your password (at least 12 characters).";
+
+#[test]
+fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() {
+    let storage = json!({"username": "sam"});
+    let remaining = json!(8);
+    let eleven = "a".repeat(11);
+    let eleven_unicode = "é".repeat(11);
+    let too_long = "a".repeat(129);
+    let valid = "twelve-chars";
+    let valid_new = "another-long-pw";
+
+    // Four single-password actions: codes, export, import, delete.
+    for action in ["codes", "export", "import", "delete"] {
+        for bad in ["", eleven.as_str(), eleven_unicode.as_str(), too_long.as_str()] {
+            let mut state = AccountSheetState::new();
+            let plan = state.act("account", action, bad, "");
+            assert_eq!(
+                plan,
+                AccountActPlan::Refuse {
+                    announce: NEED_PASSWORD,
+                },
+                "action={action} len={}",
+                bad.chars().count()
+            );
+            assert_eq!(state.pending, None, "nothing sent for {action}");
+            let form = state.form(&storage, &remaining).unwrap();
+            assert_eq!(form["currentProblem"], NEED_PASSWORD);
+            assert_eq!(form["newProblem"], "");
+            assert_eq!(form["error"], "");
+        }
+    }
+
+    // Change password checks Current password first, then New password.
+    for bad in ["", eleven.as_str(), eleven_unicode.as_str(), too_long.as_str()] {
+        let mut state = AccountSheetState::new();
+        assert_eq!(
+            state.act("account", "password", bad, valid_new),
+            AccountActPlan::Refuse {
+                announce: NEED_PASSWORD,
+            }
+        );
+        assert_eq!(state.pending, None);
+        let form = state.form(&storage, &remaining).unwrap();
+        assert_eq!(form["currentProblem"], NEED_PASSWORD);
+        assert_eq!(form["newProblem"], "");
+        assert_eq!(form["error"], "");
+
+        let mut state = AccountSheetState::new();
+        assert_eq!(
+            state.act("account", "password", valid, bad),
+            AccountActPlan::Refuse {
+                announce: NEED_PASSWORD,
+            }
+        );
+        assert_eq!(state.pending, None);
+        let form = state.form(&storage, &remaining).unwrap();
+        assert_eq!(form["currentProblem"], "");
+        assert_eq!(form["newProblem"], NEED_PASSWORD);
+        assert_eq!(form["error"], "");
+    }
+
+    // Valid 12-char passwords run without closing first and clear old problems.
+    for (action, expected_pending) in [
+        ("password", Some(AccountPending::Password)),
+        ("codes", Some(AccountPending::Codes)),
+        ("export", Some(AccountPending::Export)),
+        ("import", Some(AccountPending::Import)),
+        ("delete", None),
+    ] {
+        let mut state = AccountSheetState::new();
+        let _ = state.act("account", action, "", "");
+        assert_eq!(
+            state.act("account", action, valid, valid_new),
+            AccountActPlan::Run {
+                action,
+                close: false,
+            }
+        );
+        assert_eq!(state.pending, expected_pending);
+        let form = state.form(&storage, &remaining).unwrap();
+        assert_eq!(form["currentProblem"], "");
+        assert_eq!(form["newProblem"], "");
+        assert_eq!(form["error"], "");
+    }
+
+    // Non-password file actions still close immediately even with empty passwords.
+    for action in ["week", "day", "import-week"] {
+        let mut state = AccountSheetState::new();
+        assert_eq!(
+            state.act("account", action, "", ""),
+            AccountActPlan::Run {
+                action,
+                close: true,
+            }
+        );
+        assert_eq!(state.pending, None);
+    }
+
+    // Ignored when the open sheet is not account or action is unknown.
+    let mut state = AccountSheetState::new();
+    assert_eq!(
+        state.act("restore", "export", "", ""),
+        AccountActPlan::Ignore
+    );
+    assert_eq!(
+        state.act("account", "unknown", valid, ""),
+        AccountActPlan::Ignore
+    );
+}
+
+#[test]
+fn account_sheet_keeps_open_on_server_refusal_and_closes_on_success() {
+    let storage = json!({"username": "sam"});
+    let remaining = json!(8);
+    let valid = "twelve-chars";
+    let valid_new = "another-long-pw";
+
+    // Idle sheet ignores status messages.
+    let mut idle = AccountSheetState::new();
+    assert_eq!(
+        idle.on_status("Wrong password. Try again."),
+        AccountStatusOutcome::Ignore
+    );
+
+    // Change password: progress and routine save ignored; wrong password under Current,
+    // same password under New; success closes.
+    let mut state = AccountSheetState::new();
+    assert_eq!(
+        state.act("account", "password", valid, valid_new),
+        AccountActPlan::Run {
+            action: "password",
+            close: false,
+        }
+    );
+    assert_eq!(
+        state.on_status("Changing password…"),
+        AccountStatusOutcome::Ignore
+    );
+    assert_eq!(state.on_status("Saved."), AccountStatusOutcome::Ignore);
+    assert_eq!(
+        state.on_status("Wrong password. Try again."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(state.pending, None);
+    let form = state.form(&storage, &remaining).unwrap();
+    assert_eq!(form["currentProblem"], "Wrong password. Try again.");
+    assert_eq!(form["newProblem"], "");
+    assert_eq!(form["error"], "");
+
+    assert!(state.clear_problem("current"));
+    assert!(!state.clear_problem("current"));
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["currentProblem"],
+        ""
+    );
+
+    let _ = state.act("account", "password", valid, valid);
+    assert_eq!(
+        state.on_status("Your new password has to be different from your current one."),
+        AccountStatusOutcome::Publish
+    );
+    let form = state.form(&storage, &remaining).unwrap();
+    assert_eq!(form["currentProblem"], "");
+    assert_eq!(
+        form["newProblem"],
+        "Your new password has to be different from your current one."
+    );
+    assert!(state.clear_problem("new"));
+
+    let _ = state.act("account", "password", valid, valid_new);
+    assert_eq!(
+        state.on_status("Password replaced."),
+        AccountStatusOutcome::Close
+    );
+    assert_eq!(state.pending, None);
+
+    // Replace recovery codes: wrong password keeps open; success closes.
+    let _ = state.act("account", "codes", valid, "");
+    assert_eq!(
+        state.on_status("Replacing recovery codes…"),
+        AccountStatusOutcome::Ignore
+    );
+    assert_eq!(
+        state.on_status("Wrong password. Try again."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["currentProblem"],
+        "Wrong password. Try again."
+    );
+    let _ = state.act("account", "codes", valid, "");
+    assert_eq!(
+        state.on_status("Save these replacement recovery codes."),
+        AccountStatusOutcome::Close
+    );
+
+    // Export backup: wrong password under Current, throttle under Current, unsaved work in error.
+    let _ = state.act("account", "export", valid, "");
+    assert_eq!(
+        state.on_status("Wrong password. Try again."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["currentProblem"],
+        "Wrong password. Try again."
+    );
+    let _ = state.act("account", "export", valid, "");
+    assert_eq!(
+        state.on_status("Too many tries. Wait 5 minutes, then try again."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["currentProblem"],
+        "Too many tries. Wait 5 minutes, then try again."
+    );
+    let _ = state.act("account", "export", valid, "");
+    assert_eq!(
+        state.on_status("Save your last change first (More > Retry save), then export."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["error"],
+        "Save your last change first (More > Retry save), then export."
+    );
+
+    // Import backup: damaged backup keeps open in error; cancel_pending after preview; start_import
+    // closes on success and stays open on stale preview.
+    let _ = state.act("account", "import", valid, "");
+    assert_eq!(
+        state.on_status("This backup file is damaged and can't be imported. Nothing was changed."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["error"],
+        "This backup file is damaged and can't be imported. Nothing was changed."
+    );
+    let _ = state.act("account", "import", valid, "");
+    state.cancel_pending();
+    assert_eq!(
+        state.on_status("This backup file is damaged and can't be imported. Nothing was changed."),
+        AccountStatusOutcome::Ignore
+    );
+    state.start_import();
+    assert_eq!(
+        state.on_status("This preview is out of date. Preview the file again before importing."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["error"],
+        "This preview is out of date. Preview the file again before importing."
+    );
+    state.start_import();
+    assert_eq!(
+        state.on_status("Imported account data."),
+        AccountStatusOutcome::Close
+    );
+
+    // Delete account: stays open until start_delete, refuses on wrong password, closes on success.
+    let _ = state.act("account", "delete", valid, "");
+    assert_eq!(state.pending, None);
+    state.start_delete();
+    assert_eq!(
+        state.on_status("Deleting account…"),
+        AccountStatusOutcome::Ignore
+    );
+    assert_eq!(
+        state.on_status("Wrong password. Try again."),
+        AccountStatusOutcome::Publish
+    );
+    assert_eq!(
+        state.form(&storage, &remaining).unwrap()["currentProblem"],
+        "Wrong password. Try again."
+    );
+    state.start_delete();
+    assert_eq!(
+        state.on_status("Account deleted."),
+        AccountStatusOutcome::Close
+    );
 }

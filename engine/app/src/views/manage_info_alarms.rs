@@ -684,6 +684,16 @@ pub fn where_saved(storage: &Value) -> EngineResult<&'static str> {
 }
 
 pub fn account_form(storage: &Value, remaining: &Value) -> EngineResult<Value> {
+    account_form_with_problems(storage, remaining, "", "", "")
+}
+
+fn account_form_with_problems(
+    storage: &Value,
+    remaining: &Value,
+    current_problem: &str,
+    new_problem: &str,
+    error: &str,
+) -> EngineResult<Value> {
     let storage_map = as_optional_dict(storage, "storage")?;
     let username = truthy_str_or(storage_map.and_then(|map| map.get("username")), "");
     let where_text = where_saved(storage)?;
@@ -706,7 +716,147 @@ pub fn account_form(storage: &Value, remaining: &Value) -> EngineResult<Value> {
         "codesProblem": py_eq_int(remaining, 0),
         "dataNote": ACCOUNT_DATA_NOTE,
         "files": files,
+        "currentProblem": current_problem,
+        "newProblem": new_problem,
+        "error": error,
     }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountPending {
+    Password,
+    Codes,
+    Export,
+    Import,
+    Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccountActPlan {
+    Ignore,
+    Refuse { announce: &'static str },
+    Run { action: &'static str, close: bool },
+}
+
+impl AccountActPlan {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Ignore => json!({"kind": "ignore"}),
+            Self::Refuse { announce } => json!({"kind": "refuse", "announce": announce}),
+            Self::Run { action, close } => json!({"kind": action, "close": close}),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountStatusOutcome {
+    Ignore,
+    Close,
+    Publish,
+}
+
+impl AccountStatusOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ignore => "ignore",
+            Self::Close => "close",
+            Self::Publish => "publish",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountSheetState {
+    pub current_problem: String,
+    pub new_problem: String,
+    pub error: String,
+    pub pending: Option<AccountPending>,
+}
+
+impl AccountSheetState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.current_problem.clear();
+        self.new_problem.clear();
+        self.error.clear();
+        self.pending = None;
+    }
+
+    pub fn clear_problem(&mut self, _field: &str) -> bool {
+        false
+    }
+
+    pub fn start_delete(&mut self) {}
+
+    pub fn start_import(&mut self) {}
+
+    pub fn cancel_pending(&mut self) {
+        self.pending = None;
+    }
+
+    pub fn act(
+        &mut self,
+        kind: &str,
+        action: &str,
+        _password: &str,
+        _new_password: &str,
+    ) -> AccountActPlan {
+        if kind != "account" {
+            return AccountActPlan::Ignore;
+        }
+        match action {
+            "delete" => AccountActPlan::Run {
+                action: "delete",
+                close: false,
+            },
+            "password" => AccountActPlan::Run {
+                action: "password",
+                close: true,
+            },
+            "codes" => AccountActPlan::Run {
+                action: "codes",
+                close: true,
+            },
+            "export" => AccountActPlan::Run {
+                action: "export",
+                close: true,
+            },
+            "import" => AccountActPlan::Run {
+                action: "import",
+                close: true,
+            },
+            "week" => AccountActPlan::Run {
+                action: "week",
+                close: true,
+            },
+            "day" => AccountActPlan::Run {
+                action: "day",
+                close: true,
+            },
+            "import-week" => AccountActPlan::Run {
+                action: "import-week",
+                close: true,
+            },
+            _ => AccountActPlan::Ignore,
+        }
+    }
+
+    pub fn on_status(&mut self, _text: &str) -> AccountStatusOutcome {
+        AccountStatusOutcome::Ignore
+    }
+
+    pub fn form(&self, storage: &Value, remaining: &Value) -> EngineResult<Value> {
+        account_form_with_problems(
+            storage,
+            remaining,
+            &self.current_problem,
+            &self.new_problem,
+            &self.error,
+        )
+    }
 }
 
 pub fn restore_form(
