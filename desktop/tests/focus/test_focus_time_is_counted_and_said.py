@@ -11,7 +11,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication
 
-from desktop.native.window import NativeWindow
+from desktop.native.window import WINDOW_MIN_WIDTH, NativeWindow
 from desktop.tests.focus.support_focus_screen import (  # noqa: F401
     homework,
     material_focus_window,
@@ -184,8 +184,19 @@ def test_the_ended_buttons_wrap_inside_the_screen_at_large_text(
     window = material_focus_window
     only = homework(qapp, window, "essay9", 1)[0]
     root, _focus = _open_focus(qapp, window)
-    # The narrowest window FlexWeek allows, with the largest text, so the buttons cannot fit on one line.
-    window.resize(800, 700)
+    # A phone-narrow window with the largest text, so the buttons cannot fit on one line. The window minimum
+    # is 800, where they still fit, so it is lowered first and restored after.
+    window.setMinimumWidth(480)
+    try:
+        _check_the_buttons_wrap(qapp, window, root, only)
+    finally:
+        window.setMinimumWidth(WINDOW_MIN_WIDTH)
+        window.resize(1280, 800)
+        pump(qapp, 10)
+
+
+def _check_the_buttons_wrap(qapp: QApplication, window: NativeWindow, root, only) -> None:
+    window.resize(480, 700)
     window._material_page.bridge._settings_bridge.setTextSize("larger")
     pump(qapp)
     assert start(window, only)
