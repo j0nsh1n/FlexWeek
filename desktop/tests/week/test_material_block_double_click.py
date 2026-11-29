@@ -58,8 +58,12 @@ def club_blocks(
     settled(qapp, window)
     pump(qapp)
     if screen == "day":
-        window.session.open_day((week_monday(window) + timedelta(days=MONDAY)).isoformat())
+        # Day from the rail opens on today, so Monday is picked after it is showing.
         bridge(window).showPage("day")
+        settled(qapp, window)
+        pump(qapp)
+        window.session.open_day((week_monday(window) + timedelta(days=MONDAY)).isoformat())
+        settled(qapp, window)
         pump(qapp)
         scope = qml(root, "materialDay")
         wait_until(
