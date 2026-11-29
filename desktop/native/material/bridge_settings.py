@@ -9,6 +9,7 @@ save is not built; the flags below say which those are.
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any
 
 import flexweek_engine  # type: ignore[import-untyped]
@@ -16,19 +17,13 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from backend import clock as wall_clock
-from backend.comfort import TIMER_PRESETS, snap_minutes
-from backend.slots import hhmm_to_minutes, minutes_to_hhmm
 from desktop.native import feedback
-from desktop.native.calendar import DAY_FULL, DAYS, SETUP_SCHOOL_ID, this_week_line
 from desktop.native.fields import (
-    WEEK_STARTS,
     save_week_starts_on,
     week_start_day,
     week_start_notice,
     week_starts_on,
 )
-from desktop.native.hours.geometry import DRAG_STEPS, drag_step
-from desktop.native.material.bridge_alarms import MAX_ALARMS, alarm_rows
 from desktop.native.material.bridge_hours import SchoolHours, StudyHours
 from desktop.native.material.bridge_month import _ROLES, read_cells
 from desktop.native.material.bridge_rows import Labels, Rows
@@ -83,30 +78,11 @@ from desktop.native.material.theme import (
     store_material,
     theme_object,
 )
-from desktop.native.remind import reminder_lead_min
-from desktop.native.reuse import AVAILABILITY_LIMIT, PROTECTED_KINDS
 from desktop.native.settings_copy import (
-    ALARM_NOTE,
-    ALARM_TONE_LABELS,
-    BLOCK_SONG_NOTE,
-    DND_NOTE,
     DOT_WORDS,
-    FOCUS_AUDIO_NOTE,
-    NO_PROTECTED,
-    NO_SCHOOL_DAYS,
-    NO_SOUND,
-    NO_STUDY_HOURS,
     PAIR_CLOSED,
     PAIR_ONCE,
-    PLANNING_STYLES,
-    PROTECTED_WORDS,
     RELAY_SENTENCE,
-    SCHOOL_HOURS_NOTE,
-    SPLIT_ROUNDED,
-    SPOTIFY_LINK_HINT,
-    SPOTIFY_TONE_REST,
-    STUDY_HOURS_LINE,
-    TRAY_NOTE,
     UNREACHABLE_WORDS,
     clock_warning_words,
     countdown_words,
@@ -117,13 +93,11 @@ from desktop.native.settings_copy import (
 )
 from desktop.native.sound import Bell
 from desktop.native.spotify import SpotifyPlayer
-from desktop.native.tones import FALLBACK, SOUNDS
 from desktop.native.update import install_kind, offers_developer_builds
 from desktop.native.version import CHANNEL, VERSION
-from desktop.native.weekmodel import hhmm_text
-from desktop.native.work_windows import PRESETS as WORK_PRESETS
 
 _FIELDS = frozenset(flexweek_engine.preference_fields())
+_TABLES = json.loads(flexweek_engine.settings_static_tables())
 SECTIONS = ("look", "planning", "focus", "alerts", "computer", "sync")
 PAIR_TTL_SECONDS = 300
 SYNC_STATUS_LABELS: dict[str, tuple[str, str]] = {
@@ -133,83 +107,53 @@ SYNC_STATUS_LABELS: dict[str, tuple[str, str]] = {
     "idle": ("Not synced", "warn"),
     "off": ("Not linked", "muted"),
 }
-CUTOFFS = ("20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00")
-REMINDERS = ("off", "5", "10", "15")
+CUTOFFS: tuple[str, ...] = tuple(_TABLES["cutoffs"])
+REMINDERS: tuple[str, ...] = tuple(_TABLES["reminders"])
 # Minutes before a block that a reminder may fire: the Widgets spinner's range, one minute a step.
-LEAD_MAX = 120
+LEAD_MAX: int = int(_TABLES["leadMax"])
 # How often an open pairing code's countdown and tries are read again.
 PAIR_TICK_MS = 1000
 # How long a Pair waits for the new offer before freeing Copy and Start a new code.
 PAIR_START_TIMEOUT_MS = 15000
-REMINDER_CHIPS = (
-    {"label": "Off", "value": "off"},
-    {"label": "5m", "value": "5"},
-    {"label": "10m", "value": "10"},
-    {"label": "15m", "value": "15"},
-)
-AUDIO = (
-    ("Off", "off"),
-    ("Rain", "rain"),
-    ("Lo-Fi", "lo-fi"),
-    ("White noise", "white-noise"),
-    ("Spotify", "spotify"),
-)
+REMINDER_CHIPS: tuple[dict[str, str], ...] = tuple(_TABLES["reminderChips"])
+AUDIO: tuple[tuple[str, str], ...] = tuple(tuple(pair) for pair in _TABLES["audio"])
 AUDIO_VALUES = {value for _label, value in AUDIO}
-TONES = tuple(
-    {"label": ALARM_TONE_LABELS.get(name, name.title()), "value": name} for name in SOUNDS
-)
-# (key, saved field, smallest, largest) of the focus timer's lengths, in minutes. The ranges are the
-# backend's (Preferences).
-TIMER_LENGTHS = {
-    "work": ("timer_work_min", 1, 180),
-    "break": ("timer_break_min", 1, 60),
-    "long": ("timer_long_break_min", 1, 120),
-    "every": ("timer_long_break_every", 2, 12),
-}
-TIMER_CHOICES = (
-    *({"label": item["label"], "value": item["id"]} for item in TIMER_PRESETS),
-    {"label": "Custom", "value": "custom"},
-)
-SAVE_REFUSED = "Couldn't save that change. Try again."
+TONES: tuple[dict[str, str], ...] = tuple(_TABLES["tones"])
+TIMER_CHOICES: tuple[dict[str, str], ...] = tuple(_TABLES["timerChoices"])
+SAVE_REFUSED: str = str(_TABLES["saveRefused"])
 # Open on: the four screens FlexWeek can start on. Nothing saved opens on the week.
-OPEN_ON = (
-    {"label": "Week", "value": "week"},
-    {"label": "Day", "value": "day"},
-    {"label": "Month", "value": "month"},
-    {"label": "My day", "value": "myday"},
-)
+OPEN_ON: tuple[dict[str, str], ...] = tuple(_TABLES["openOn"])
 OPEN_ON_VALUES = {item["value"] for item in OPEN_ON}
-ANIMATIONS = (
-    {"label": "Off", "value": "off"},
-    {"label": "Reduce", "value": "reduce"},
-    {"label": "Normal", "value": "normal"},
-    {"label": "More", "value": "extra"},
-)
+ANIMATIONS: tuple[dict[str, str], ...] = tuple(_TABLES["animations"])
 ANIMATION_VALUES = {item["value"] for item in ANIMATIONS}
-PLANNING_VALUES = {value for value, _label, _note in PLANNING_STYLES}
-# The planner lane names these. The first one that exists on Preferences is the one we write.
-_WEEKEND_FREE = next(
-    (
-        name
-        for name in (
-            "weekend_homework_free",
-            "weekends_homework_free",
-            "keep_weekends_free",
-            "weekend_free",
-        )
-        if name in _FIELDS
-    ),
-    None,
-)
-_BUFFER = next((name for name in ("buffer_min", "smart_buffer_min") if name in _FIELDS), None)
-_URGENT = next((name for name in ("urgent_first", "prioritize_urgent") if name in _FIELDS), None)
-# auto_split_pomodoro is the focus-timer split, not this planner row.
-_SPLIT = "split_long_tasks" if "split_long_tasks" in _FIELDS else None
-_SHOW_WEEKENDS = "show_weekends" if "show_weekends" in _FIELDS else None
+# Capability names resolved in Rust: weekend_homework_free, buffer_min, urgent_first,
+# split_long_tasks, show_weekends. Kept as module attributes so tests can monkeypatch them.
+_CAPS = json.loads(flexweek_engine.settings_capabilities())
+_WEEKEND_FREE: str | None = _CAPS["weekend_free"]
+_BUFFER: str | None = _CAPS["buffer"]
+_URGENT: str | None = _CAPS["urgent"]
+_SPLIT: str | None = _CAPS["split"]
+_SHOW_WEEKENDS: str | None = _CAPS["show_weekends"]
 TEXT_SIZES = {"small": 0.9, "normal": 1.0, "large": 1.3, "larger": 1.6}
 # Sharp and pill are the two ends of the corner dial; rounded leaves it on the preset's own radius.
 CORNER_SHAPES: dict[str, int | None] = {"sharp": 0, "rounded": None, "pill": CORNER_RANGE[1]}
 DENSITY_CHOICES = ("comfortable", "compact")
+
+
+def _noop() -> None:
+    return None
+
+
+def _caps_json() -> str:
+    return json.dumps(
+        {
+            "weekend_free": _WEEKEND_FREE,
+            "buffer": _BUFFER,
+            "urgent": _URGENT,
+            "split": _SPLIT,
+            "show_weekends": _SHOW_WEEKENDS,
+        }
+    )
 
 
 def _corner_shape(corner: int | None) -> str:
@@ -237,49 +181,14 @@ def _prefs_of(window: QObject) -> dict[str, Any]:
 
 def _reminder_state(prefs: dict[str, Any]) -> tuple[str, list[dict[str, str]]]:
     """Off/5/10/15 for a new pick. A legal saved lead that is not one of those stays visible."""
-    chips = [dict(row) for row in REMINDER_CHIPS]
-    try:
-        lead = int(prefs["reminder_lead_min"]) if prefs.get("reminder_lead_min") is not None else None
-    except TypeError, ValueError:
-        lead = None
-    if prefs.get("reminders_enabled", True) is False:
-        return "off", chips
-    if lead in (5, 10, 15):
-        return str(lead), chips
-    if lead is not None and 0 <= lead <= 120:
-        chips.append({"label": f"{lead}m", "value": str(lead)})
-        return str(lead), chips
-    return "", chips
+    chosen, chips_json = flexweek_engine.settings_reminder_state(json.dumps(prefs))
+    return str(chosen), list(json.loads(chips_json))
 
 
 def _timer_state(prefs: dict[str, Any], custom_open: bool) -> dict[str, Any]:
     """The focus timer as the page shows it: which of Short, Standard and Long the saved lengths are, or
     Custom, and each length with the slider's smallest value and step (15 while splitting)."""
-    defaults = {"work": 30, "break": 15, "long": 30, "every": 4}
-    values = {key: int(prefs.get(field) or defaults[key]) for key, (field, _lo, _hi) in TIMER_LENGTHS.items()}
-    chosen = "custom"
-    for item in TIMER_PRESETS:
-        if (
-            item["timer_work_min"] == values["work"]
-            and item["timer_break_min"] == values["break"]
-            and item["timer_long_break_min"] == values["long"]
-            and item["timer_long_break_every"] == values["every"]
-        ):
-            chosen = str(item["id"])
-            break
-    if custom_open:
-        chosen = "custom"
-    split = prefs.get("auto_split_pomodoro") is True
-    return {
-        "timerPreset": chosen,
-        "timerChoices": list(TIMER_CHOICES),
-        "timerWork": values["work"],
-        "timerBreak": values["break"],
-        "timerLong": values["long"],
-        "timerEvery": values["every"],
-        "timerStep": 15 if split else 1,
-        "timerFrom": 15 if split else 1,
-    }
+    return dict(json.loads(flexweek_engine.settings_timer_state(json.dumps(prefs), bool(custom_open))))
 
 
 class PassiveWeekBridge(QObject):
@@ -951,14 +860,12 @@ class SettingsBridge(QObject):
         self._saved: list[dict[str, Any]] = []
         self._study = StudyHours()
         self._school = SchoolHours()
-        self._timer_custom = False
-        self._timer_note = ""
+        self._prefs_core = flexweek_engine.SettingsPrefsCore()
         self._bell = Bell(self)
         self._spotify_player = SpotifyPlayer(self)
         self._dirty = False
         self._prompt = ""
         self._notice = ""
-        self._spotify_error = ""
         self._import_error = ""
         self._save_error = ""
         self._pair_code = ""
@@ -988,11 +895,6 @@ class SettingsBridge(QObject):
         self._export_text = ""
         self._ask_preset = False
         self._pending_preset = ""
-        # Choices sent to the server and not yet answered. They show at once, so a second arrow key steps on
-        # from the first instead of from the old saved value.
-        self._unsaved: dict[str, Any] = {}
-        self._write_seq = 0
-        self._failed_at = 0
         self._preview_fit = "Fit"
         self._preview_view = "week"
         self._draft_theme: dict[str, Any] = {}
@@ -1156,7 +1058,8 @@ class SettingsBridge(QObject):
         return dress_theme(base, advanced, choice["preset"], self._font)
 
     def _build(self) -> dict[str, Any]:
-        prefs = {**_prefs_of(self._window), **self._unsaved}
+        saved_prefs = _prefs_of(self._window)
+        prefs = json.loads(self._prefs_core.effective_prefs_json(json.dumps(saved_prefs)))
         draft = self._draft
         choice = self._draft_choice
         worn = self._worn_dark()
@@ -1175,18 +1078,23 @@ class SettingsBridge(QObject):
                     "primaryContainer": colours["primaryContainer"],
                 }
             )
-        reminder, reminder_choices = _reminder_state(prefs)
-        if not self._study.dirty:
-            self._study.load(prefs)
-        if not self._school.dirty:
-            self._school.load(self._school_block())
-        timer = _timer_state(prefs, self._timer_custom)
+        prefs_state = json.loads(
+            self._prefs_core.build_prefs_state(
+                json.dumps(saved_prefs),
+                self._study._core,
+                self._school._core,
+                json.dumps(self._school_block()),
+                _caps_json(),
+                week_starts_on(),
+                self._this_week(),
+                json.dumps(getattr(getattr(self._window, "session", None), "reminder_limits", None)),
+                VERSION,
+                CHANNEL,
+            )
+        )
+        self._study._sync()
         accent = read_accent(prefs)
         preset = self._choice["preset"]
-        audio = prefs.get("focus_audio") or "off"
-        cutoff = prefs.get("day_cutoff") or ""
-        motion = prefs.get("motion")
-        open_on = prefs.get("preferred_view")
         phones = self._phone_names()
         phone_rows = self._phone_rows()
         sync_words = self._sync_words()
@@ -1209,100 +1117,19 @@ class SettingsBridge(QObject):
             "draftContrast": choice["contrast"],
             "draftDensity": choice["density"],
             "swatches": swatches,
-            "clock24": prefs.get("clock_24h") is True,
-            "focusAudio": audio if audio in AUDIO_VALUES else "off",
-            "spotify": prefs.get("default_spotify_url") or "",
-            "spotifyError": self._spotify_error,
-            "reminder": reminder,
-            "reminderChoices": reminder_choices,
-            "reminderLead": reminder_lead_min(prefs),
-            "reminderLeadMax": LEAD_MAX,
-            **timer,
-            "timerNote": self._timer_note,
-            "autoSplit": prefs.get("auto_split_pomodoro") is True,
-            "autoComplete": prefs.get("focus_auto_complete") is True,
-            "autoMute": prefs.get("focus_auto_mute", True) is not False,
-            "reminderSound": prefs.get("reminder_sound", True) is not False,
-            "tone": prefs.get("alarm_tone") or FALLBACK,
-            "alarms": alarm_rows(list(prefs.get("alarms") or [])),
-            "alarmsFull": len(prefs.get("alarms") or []) >= MAX_ALARMS,
-            "alarmNote": ALARM_NOTE,
-            "toneChoices": list(TONES),
-            "toneNote": prefs.get("alarm_tone") == "spotify",
-            "dnd": prefs.get("reminder_dnd_override") is True,
-            "volume": int(prefs.get("alert_volume", 80)),
-            "endChime": prefs.get("end_chime") is True,
-            "tray": prefs.get("tray_notifications", True) is not False,
+            **prefs_state,
             "accent": accent,
             "accentChoices": [{"label": ACCENT_LABELS[name], "value": name} for name in ACCENTS],
             "accentLocked": preset in ACCENT_LOCKED,
-            "accentChips": prefs.get("accent_chips") is True,
             "font": shown_font(preset, self._font),
             "fontChoices": [{"label": FONT_LABELS[name], "value": name} for name in FONTS],
             "oneMode": ONE_MODE.get(preset, ""),
-            "workWindows": self._study.window_rows(),
-            "workPresets": [{"name": name} for name, *_rest in WORK_PRESETS],
-            "protectedWindows": self._study.protected_view(),
-            "studyDirty": self._study.dirty,
-            "studyError": self._study.error,
-            "schoolDays": list(self._school.days),
-            "schoolStart": hhmm_text(self._school.start),
-            "schoolEnd": hhmm_text(self._school.end),
-            "schoolDirty": self._school.dirty,
-            "schoolError": self._school.error,
-            "schoolExists": self._school.exists,
-            "thisWeek": self._this_week(),
-            "dayNames": [{"day": day, "short": DAYS[day], "full": DAY_FULL[day]} for day in range(7)],
-            "protectedKinds": [{"label": PROTECTED_WORDS[kind], "value": kind} for kind in PROTECTED_KINDS],
-            "dndNote": DND_NOTE,
-            "trayNote": TRAY_NOTE,
-            "blockSongNote": BLOCK_SONG_NOTE,
-            "reminderLimits": self._reminder_limits(),
-            "focusAudioNote": FOCUS_AUDIO_NOTE,
-            "spotifyHint": SPOTIFY_LINK_HINT,
-            "spotifyRest": SPOTIFY_TONE_REST,
-            "studyNote": STUDY_HOURS_LINE,
-            "schoolNote": SCHOOL_HOURS_NOTE,
-            "noStudyHours": NO_STUDY_HOURS,
-            "noProtected": NO_PROTECTED,
-            "noSchoolDays": NO_SCHOOL_DAYS,
-            "limit": AVAILABILITY_LIMIT,
-            "split": bool(prefs.get(_SPLIT)) if _SPLIT else False,
-            "cutoff": cutoff,
-            "cutoffChoices": [
-                {"label": "No limit", "value": ""},
-                *(
-                    {"label": hhmm_text(item), "value": item}
-                    for item in sorted({*CUTOFFS, *([cutoff] if cutoff else [])})
-                ),
-            ],
-            "buffer": (0 if prefs.get(_BUFFER) == 0 else int(prefs.get(_BUFFER) or 15)) if _BUFFER else 15,
-            "dragStep": drag_step(prefs.get("drag_step_min")),
-            "weekStart": week_starts_on(),
-            "urgent": bool(prefs.get(_URGENT, True)) if _URGENT else False,
-            "weekendFree": bool(prefs.get(_WEEKEND_FREE)) if _WEEKEND_FREE else False,
-            "showWeekends": bool(prefs.get(_SHOW_WEEKENDS, True)) if _SHOW_WEEKENDS else True,
-            "startAtLogin": prefs.get("start_at_login") is True,
-            "reduceMotion": motion in ("reduce", "off"),
-            "animations": motion if motion in ANIMATION_VALUES else "normal",
-            "animationChoices": list(ANIMATIONS),
-            "openOn": open_on if open_on in OPEN_ON_VALUES else "week",
-            "openOnChoices": list(OPEN_ON),
-            "showOpenOn": "preferred_view" in _FIELDS,
-            "planningStyle": prefs.get("planning_style") or "suggest",
-            "planningStyleChoices": [
-                {"value": value, "label": label, "note": note} for value, label, note in PLANNING_STYLES
-            ],
-            "showPlanningStyle": "planning_style" in _FIELDS,
             "shortcuts": self._shortcuts,
             "letters": self._letter_keys,
             "developerBuilds": self._window._updates.get("developer_builds") is True,
             "developerBuildsOffered": offers_developer_builds(install_kind()),
             "feedbackAvailable": feedback.available(),
             "accountName": str(account.get("username") or ""),
-            "version": (
-                f"FlexWeek {VERSION} (developer build)" if CHANNEL == "dev" else f"FlexWeek {VERSION}"
-            ),
             "pairCode": self._pair_code,
             "pairStatus": self._pair_status,
             "pairError": self._pair_error,
@@ -1326,20 +1153,6 @@ class SettingsBridge(QObject):
             "relayNote": RELAY_SENTENCE,
             "askRemove": bool(self._remove_ask),
             "removeName": self._remove_ask.get("name", ""),
-            "showClock": "clock_24h" in _FIELDS,
-            "showAudio": "focus_audio" in _FIELDS,
-            "showSpotify": "default_spotify_url" in _FIELDS,
-            "showReminder": "reminders_enabled" in _FIELDS and "reminder_lead_min" in _FIELDS,
-            "showPomodoro": "timer_work_min" in _FIELDS and "timer_break_min" in _FIELDS,
-            "showSplit": _SPLIT is not None,
-            "showCutoff": "day_cutoff" in _FIELDS,
-            "showBuffer": _BUFFER is not None,
-            "showDragStep": "drag_step_min" in _FIELDS,
-            "showUrgent": _URGENT is not None,
-            "showWeekendFree": _WEEKEND_FREE is not None,
-            "showWeekendsRow": _SHOW_WEEKENDS is not None,
-            "showLogin": "start_at_login" in _FIELDS,
-            "showMotion": "motion" in _FIELDS,
             "corner": 12 if draft["corner"] is None else draft["corner"],
             "hour": hour_row_px(choice["density"], draft),
             "padding": 6 if draft["padding"] is None else draft["padding"],
@@ -1390,8 +1203,7 @@ class SettingsBridge(QObject):
     def _reminder_limits(self) -> str:
         """The server's two reminder-limit sentences, as the Widgets Alerts page showed them."""
         found = getattr(getattr(self._window, "session", None), "reminder_limits", None)
-        limits = found if isinstance(found, dict) else {}
-        return " ".join(str(limits.get(key, "")) for key in ("spotify", "duplicate")).strip()
+        return str(flexweek_engine.settings_reminder_limits(json.dumps(found)))
 
     def _problem_rows(self) -> list[dict[str, Any]]:
         mode = mode_of(self._draft_choice, self._worn_dark())
@@ -1540,37 +1352,99 @@ class SettingsBridge(QObject):
         self._window.session.unlink_phone(ask["id"], gone)
         self._publish()
 
+    @property
+    def _unsaved(self) -> dict[str, Any]:
+        return dict(json.loads(self._prefs_core.unsaved_json()))
+
+    @_unsaved.setter
+    def _unsaved(self, value: dict[str, Any]) -> None:
+        self._prefs_core.set_unsaved_json(json.dumps(value))
+
+    @property
+    def _write_seq(self) -> int:
+        return int(self._prefs_core.write_seq)
+
+    @_write_seq.setter
+    def _write_seq(self, value: int) -> None:
+        self._prefs_core.write_seq = int(value)
+
+    @property
+    def _failed_at(self) -> int:
+        return int(self._prefs_core.failed_at)
+
+    @_failed_at.setter
+    def _failed_at(self, value: int) -> None:
+        self._prefs_core.failed_at = int(value)
+
+    @property
+    def _timer_custom(self) -> bool:
+        return bool(self._prefs_core.timer_custom)
+
+    @_timer_custom.setter
+    def _timer_custom(self, value: bool) -> None:
+        self._prefs_core.timer_custom = bool(value)
+
+    @property
+    def _timer_note(self) -> str:
+        return str(self._prefs_core.timer_note)
+
+    @_timer_note.setter
+    def _timer_note(self, value: str) -> None:
+        self._prefs_core.timer_note = str(value)
+
+    @property
+    def _spotify_error(self) -> str:
+        return str(self._prefs_core.spotify_error)
+
+    @_spotify_error.setter
+    def _spotify_error(self, value: str) -> None:
+        self._prefs_core.spotify_error = str(value)
+
+    def _apply_write_finish(self, result: dict[str, Any]) -> None:
+        login = result["applyLogin"]
+        if login is not None:
+            self._window._apply_start_at_login(login)
+        {True: self._bridge.refresh, False: _noop}[result["refresh"]]()  # type: ignore[attr-defined]
+        notice = result["notice"]
+        if notice is not None:
+            self._notice = str(notice)
+        self._publish()
+
+    def _after_write_dispatch(self, accepted: Any, updates_json: str) -> None:
+        notice = self._prefs_core.after_dispatch(bool(accepted), updates_json)
+        if notice is not None:
+            self._notice = str(notice)
+        self._publish()
+
+    def _apply_font(self, name: str) -> None:
+        self._font = name
+        self._notice = ""
+        self._commit()
+
+    def _apply_pref(self, action_json: str) -> None:
+        action = json.loads(action_json)
+        notice = action["notice"]
+        if notice is not None:
+            self._notice = str(notice)
+        {
+            "noop": _noop,
+            "publish": self._publish,
+            "write": lambda: self._write(action["updates"], login=action["login"]),
+            "font": lambda: self._apply_font(action["font"]),
+            "week_start": lambda: save_week_starts_on(action["weekStart"]),
+        }[action["kind"]]()
+
     def _write(self, updates: dict[str, Any], *, login: bool | None = None) -> None:
         session = self._window.session
-        self._unsaved.update(updates)
-        self._write_seq += 1
-        seq = self._write_seq
-
-        def settle() -> None:
-            # A newer choice for the same setting is still on its way and keeps showing.
-            for name, value in updates.items():
-                if name in self._unsaved and self._unsaved[name] == value:
-                    del self._unsaved[name]
+        updates_json = json.dumps(updates)
+        seq = self._prefs_core.begin_write(updates_json)
 
         def then(ok: bool) -> None:
-            settle()
-            if ok:
-                if login is not None:
-                    self._window._apply_start_at_login(login)
-                self._bridge.refresh()  # type: ignore[attr-defined]
-                # Keep an earlier failure notice visible when an already-queued sibling write succeeds.
-                if seq > self._failed_at:
-                    self._notice = ""
-            else:
-                self._failed_at = self._write_seq
-                self._notice = "Couldn't save that change. Try again."
-            self._publish()
+            result = json.loads(self._prefs_core.finish_write(seq, updates_json, bool(ok), login))
+            self._apply_write_finish(result)
 
-        if not session.save_preferences(updates, then):
-            settle()
-            self._failed_at = self._write_seq
-            self._notice = "Couldn't save that change. Try again."
-        self._publish()
+        accepted = session.save_preferences(updates, then)
+        self._after_write_dispatch(accepted, updates_json)
 
     def _commit(self) -> None:
         path = self._window._look_path()
@@ -1824,125 +1698,65 @@ class SettingsBridge(QObject):
 
     @Slot(bool)
     def setClock(self, on: bool) -> None:
-        if "clock_24h" in _FIELDS:
-            self._write({"clock_24h": bool(on)})
+        self._apply_pref(self._prefs_core.set_clock(bool(on)))
 
     @Slot(str)
     def setFocusAudio(self, value: str) -> None:
-        if value in AUDIO_VALUES and "focus_audio" in _FIELDS:
-            self._write({"focus_audio": value})
+        self._apply_pref(self._prefs_core.set_focus_audio(value))
 
     @Slot(str)
     def setSpotify(self, text: str) -> None:
-        if "default_spotify_url" not in _FIELDS:
-            return
-        raw = text.strip()
-        try:
-            link = flexweek_engine.valid_spotify_url(raw)
-        except ValueError:
-            self._spotify_error = "Use a link that starts with https://open.spotify.com."
-            self._publish()
-            return
-        self._spotify_error = ""
-        self._write({"default_spotify_url": link})
+        self._apply_pref(self._prefs_core.set_spotify(text))
 
     @Slot(str)
     def setReminder(self, value: str) -> None:
-        if value not in REMINDERS:
-            return
-        if value == "off":
-            self._write({"reminders_enabled": False})
-            return
-        self._write({"reminders_enabled": True, "reminder_lead_min": int(value)})
+        self._apply_pref(self._prefs_core.set_reminder(value))
 
     @Slot(int)
     def setReminderLead(self, minutes: int) -> None:
-        if isinstance(minutes, bool) or not 0 <= minutes <= LEAD_MAX:
-            self._notice = SAVE_REFUSED
-            self._publish()
-            return
-        self._write({"reminder_lead_min": int(minutes)})
+        self._apply_pref(self._prefs_core.set_reminder_lead(minutes))
 
     def _round_to_grid(self, updates: dict[str, Any], prefs: dict[str, Any]) -> bool:
         """Splitting needs 15-minute lengths (the backend refuses others). Puts the rounded ones in
         `updates` and says whether any moved."""
-        moved = False
-        for key in ("work", "break", "long"):
-            field, _lo, high = TIMER_LENGTHS[key]
-            have = int(updates.get(field) or prefs.get(field) or {"work": 30, "break": 15, "long": 30}[key])
-            snapped = snap_minutes(have, 1, high)
-            if snapped != have:
-                updates[field] = snapped
-                moved = True
-        return moved
+        moved, rounded_json = flexweek_engine.settings_round_to_grid(
+            json.dumps(updates), json.dumps(prefs)
+        )
+        updates.update(json.loads(rounded_json))
+        return bool(moved)
 
     @Slot(str)
     def setTimerPreset(self, value: str) -> None:
-        if "timer_work_min" not in _FIELDS:
-            return
-        if value == "custom":
-            self._timer_custom = True
-            self._publish()
-            return
-        item = next((row for row in TIMER_PRESETS if row["id"] == value), None)
-        if item is None:
-            return
-        self._timer_custom = False
-        self._timer_note = ""
-        self._write(
-            {
-                "timer_work_min": item["timer_work_min"],
-                "timer_break_min": item["timer_break_min"],
-                "timer_long_break_min": item["timer_long_break_min"],
-                "timer_long_break_every": item["timer_long_break_every"],
-            }
-        )
+        self._apply_pref(self._prefs_core.set_timer_preset(value))
 
     @Slot(str, int)
     def setTimerLength(self, key: str, value: int) -> None:
         """One length of the Custom timer. A value outside the backend's range, or off the 15-minute
         grid while splitting is on, is refused and what was saved stays."""
-        if key not in TIMER_LENGTHS or "timer_work_min" not in _FIELDS:
-            return
-        field, low, high = TIMER_LENGTHS[key]
-        split = _prefs_of(self._window).get("auto_split_pomodoro") is True
-        if isinstance(value, bool) or not low <= value <= high or (split and key != "every" and value % 15):
-            self._notice = SAVE_REFUSED
-            self._publish()
-            return
-        self._timer_custom = True
-        self._timer_note = ""
-        self._write({field: int(value)})
+        self._apply_pref(
+            self._prefs_core.set_timer_length(key, value, json.dumps(_prefs_of(self._window)))
+        )
 
     @Slot(bool)
     def setAutoSplit(self, on: bool) -> None:
-        if "auto_split_pomodoro" not in _FIELDS:
-            return
-        updates: dict[str, Any] = {"auto_split_pomodoro": bool(on)}
-        self._timer_note = ""
-        if on and self._round_to_grid(updates, _prefs_of(self._window)):
-            self._timer_note = SPLIT_ROUNDED.format(step=15)
-        self._write(updates)
+        # Updates auto_split_pomodoro and rounds timer lengths to 15 minutes when turned on.
+        self._apply_pref(self._prefs_core.set_auto_split(bool(on), json.dumps(_prefs_of(self._window))))
 
     @Slot(bool)
     def setAutoComplete(self, on: bool) -> None:
-        if "focus_auto_complete" in _FIELDS:
-            self._write({"focus_auto_complete": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("focus_auto_complete", bool(on)))
 
     @Slot(bool)
     def setAutoMute(self, on: bool) -> None:
-        if "focus_auto_mute" in _FIELDS:
-            self._write({"focus_auto_mute": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("focus_auto_mute", bool(on)))
 
     @Slot(bool)
     def setReminderSound(self, on: bool) -> None:
-        if "reminder_sound" in _FIELDS:
-            self._write({"reminder_sound": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("reminder_sound", bool(on)))
 
     @Slot(str)
     def setTone(self, value: str) -> None:
-        if value in SOUNDS and "alarm_tone" in _FIELDS:
-            self._write({"alarm_tone": value})
+        self._apply_pref(self._prefs_core.set_tone(value))
 
     @Slot(str)
     def openAlarm(self, alarm_id: str) -> None:
@@ -1953,86 +1767,67 @@ class SettingsBridge(QObject):
     def playTone(self) -> None:
         """Test play: the chosen tone at the saved volume. Spotify plays its link, and the built-in
         chime when no link plays. Silent under FLEXWEEK_SILENT, as every Bell is."""
-        prefs = _prefs_of(self._window)
-        tone = str(prefs.get("alarm_tone") or FALLBACK)
-        if tone == "spotify":
-            link = prefs.get("default_spotify_url")
-            if link and self._spotify_player.play(str(link)):
-                return
-            tone = FALLBACK
-        if not self._bell.once(tone, int(prefs.get("alert_volume", 80))):
-            self._notice = NO_SOUND
+        plan = json.loads(flexweek_engine.settings_play_tone_plan(json.dumps(_prefs_of(self._window))))
+        link = plan["spotifyLink"]
+        if link is not None and self._spotify_player.play(str(link)):
+            return
+        if not self._bell.once(str(plan["bellTone"]), int(plan["volume"])):
+            self._notice = str(plan["noSoundNotice"])
             self._publish()
 
     @Slot(bool)
     def setDnd(self, on: bool) -> None:
-        if "reminder_dnd_override" in _FIELDS:
-            self._write({"reminder_dnd_override": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("reminder_dnd_override", bool(on)))
 
     @Slot(int)
     def setVolume(self, value: int) -> None:
-        if "alert_volume" not in _FIELDS:
-            return
-        if isinstance(value, bool) or not 0 <= value <= 100:
-            self._notice = SAVE_REFUSED
-            self._publish()
-            return
-        self._write({"alert_volume": int(value)})
+        self._apply_pref(self._prefs_core.set_volume(value))
 
     @Slot(bool)
     def setEndChime(self, on: bool) -> None:
-        if "end_chime" in _FIELDS:
-            self._write({"end_chime": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("end_chime", bool(on)))
 
     @Slot(bool)
     def setTray(self, on: bool) -> None:
-        if "tray_notifications" in _FIELDS:
-            self._write({"tray_notifications": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("tray_notifications", bool(on)))
 
     @Slot(str)
     def setAccent(self, name: str) -> None:
-        if name in ACCENTS and "accent" in _FIELDS:
-            self._write({"accent": name})
+        self._apply_pref(self._prefs_core.set_accent(name))
 
     @Slot(bool)
     def setAccentChips(self, on: bool) -> None:
-        if "accent_chips" in _FIELDS:
-            self._write({"accent_chips": bool(on)})
+        self._apply_pref(self._prefs_core.set_bool_field("accent_chips", bool(on)))
 
     @Slot(str)
     def setFont(self, name: str) -> None:
-        if name in FONTS:
-            self._font = name
-            self._notice = ""
-            self._commit()
+        self._apply_pref(self._prefs_core.set_font(name))
 
     # Study hours and School hours. Each is a draft until its Save, as the Widgets dialogs are.
     def _school_block(self) -> dict[str, Any] | None:
-        repeats = getattr(getattr(self._window, "session", None), "repeats", None) or []
-        return next((item for item in repeats if item.get("id") == SETUP_SCHOOL_ID), None)
+        repeats = getattr(getattr(self._window, "session", None), "repeats", None)
+        return json.loads(flexweek_engine.settings_school_block(json.dumps(repeats)))
 
     def _this_week(self) -> str:
         """'This week: no School on Wednesday.' for the usual School, or ''."""
-        school = self._school_block()
         session = getattr(self._window, "session", None)
-        if school is None or session is None:
+        if session is None:
             return ""
-        clock_24h = (_prefs_of(self._window)).get("clock_24h") is True
-        try:
-            return this_week_line(session.blocks, [school], clock_24h, session.week_start) or ""
-        except (KeyError, TypeError, ValueError):
-            return ""
+        return str(
+            flexweek_engine.settings_this_week_line(
+                json.dumps(getattr(session, "blocks", None)),
+                json.dumps(getattr(session, "repeats", None)),
+                json.dumps(_prefs_of(self._window)),
+                getattr(session, "week_start", None),
+            )
+        )
 
     def _redraw_study(self) -> None:
         self._publish()
 
     @Slot(str)
     def addWorkPreset(self, name: str) -> None:
-        for label, days, start, end in WORK_PRESETS:
-            if label == name:
-                self._study.add_window({"days": list(days), "start": start, "end": end})
-                self._redraw_study()
-                return
+        {True: self._redraw_study, False: _noop}[self._study.add_preset(name)]()
 
     @Slot()
     def addWorkCustom(self) -> None:
@@ -2099,21 +1894,19 @@ class SettingsBridge(QObject):
         self._study.set_kind(index, kind)
         self._redraw_study()
 
+    def _run_study_save(self, plan: dict[str, Any]) -> None:
+        ok = self._window.session.save_availability(plan["protected"], plan["cutoff"], plan["windows"])
+        self._study._core.after_save(bool(ok))
+        self._publish()
+
     @Slot()
     def saveStudyHours(self) -> None:
-        problem = self._study.problem()
-        if problem:
-            self._study.error = problem
-            self._publish()
-            return
-        session = self._window.session
-        cutoff = _prefs_of(self._window).get("day_cutoff") or None
-        if session.save_availability(
-            self._study.saved_protected(), cutoff, self._study.saved_windows()
-        ):
-            self._study.dirty = False
-            self._study.error = ""
-        self._publish()
+        plan = json.loads(
+            self._prefs_core.prepare_save_study_hours(
+                self._study._core, json.dumps(_prefs_of(self._window))
+            )
+        )
+        {"error": self._publish, "save": lambda: self._run_study_save(plan)}[plan["kind"]]()
 
     @Slot()
     def discardStudyHours(self) -> None:
@@ -2140,126 +1933,99 @@ class SettingsBridge(QObject):
         self._school.load(self._school_block())
         self._publish()
 
+    def _fail_school_save(self, error: str) -> None:
+        self._school.error = error
+        self._publish()
+
+    def _clean_school_save(self) -> None:
+        self._school.dirty = False
+        self._publish()
+
+    def _finish_school_delete(self, notice: str) -> None:
+        self._window.session.save()
+        self._window._set_notice(notice, "", None)
+        self._clean_school_save()
+
+    def _delete_school_hours(self, plan: dict[str, Any]) -> None:
+        applied = bool(self._window._apply_standing(plan["repeats"], plan["label"]))
+        {True: lambda: self._finish_school_delete(plan["notice"]), False: _noop}[applied]()
+
+    def _apply_school_save(self, plan: dict[str, Any]) -> None:
+        self._school.dirty = False
+        self._window._save_standing(
+            plan["repeats"],
+            plan["label"],
+            lambda: self._window._set_notice(plan["notice"], "", None),
+        )
+        self._publish()
+
     @Slot()
     def saveSchoolHours(self) -> None:
         """School's days and times every week, saved from this week on as the Widgets dialog saves
         them. No day ticked takes School off the calendar."""
-        school = self._school
-        problem = school.problem()
-        if problem:
-            school.error = problem
-            self._publish()
-            return
-        window = self._window
-        repeats = window.session.repeats
-        usual = self._school_block()
-        if not school.days:
-            if usual is not None:
-                after = [item for item in repeats if item.get("id") != SETUP_SCHOOL_ID]
-                if window._apply_standing(after, "deleting School"):
-                    window.session.save()
-                    window._set_notice("Deleted School from this week and every week after.", "", None)
-                else:
-                    return
-            school.dirty = False
-            self._publish()
-            return
-        made = copy.deepcopy(usual) if usual is not None else {
-            "id": SETUP_SCHOOL_ID,
-            "kind": "locked",
-            "title": "School",
-            "category": "class",
-        }
-        made.update(days=sorted(school.days), start=school.start, duration_min=school.minutes())
-        from desktop.native.sheet_rules import block_sheet_problem
-
-        checked = block_sheet_problem(made)
-        if checked is not None:
-            school.error = checked[1]
-            self._publish()
-            return
-        after = [made if item.get("id") == SETUP_SCHOOL_ID else item for item in repeats]
-        if usual is None:
-            after = [made, *repeats]
-        start = hhmm_text(made["start"])
-        end_minutes = hhmm_to_minutes(made["start"]) + made["duration_min"]
-        end = hhmm_text(minutes_to_hhmm(end_minutes) if end_minutes < 1440 else "24:00")
-        school.dirty = False
-        window._save_standing(
-            after,
-            "editing School hours",
-            lambda: window._set_notice(f"School now {start}–{end} every week", "", None),
+        plan = json.loads(
+            flexweek_engine.settings_save_school_hours_plan(
+                self._school._core, json.dumps(self._window.session.repeats)
+            )
         )
-        self._publish()
+        {
+            "error": lambda: self._fail_school_save(plan["error"]),
+            "noop_clean": self._clean_school_save,
+            "delete": lambda: self._delete_school_hours(plan),
+            "save": lambda: self._apply_school_save(plan),
+        }[plan["kind"]]()
 
     @Slot(bool)
     def setSplit(self, on: bool) -> None:
-        if _SPLIT is None:
-            return
-        self._write({_SPLIT: bool(on)})
+        self._apply_pref(self._prefs_core.set_split(bool(on), _caps_json()))
 
     @Slot(str)
     def setCutoff(self, value: str) -> None:
-        if "day_cutoff" not in _FIELDS:
-            return
-        if value not in CUTOFFS and value != "":
-            return
-        self._write({"day_cutoff": value or None})
+        self._apply_pref(self._prefs_core.set_cutoff(value))
 
     @Slot(int)
     def setBuffer(self, minutes: int) -> None:
-        if _BUFFER is None or minutes not in (0, 15, 30):
-            return
-        self._write({_BUFFER: minutes})
+        self._apply_pref(self._prefs_core.set_buffer(int(minutes), _caps_json()))
 
     @Slot(str)
     def setWeekStart(self, value: str) -> None:  # noqa: N802 — QML slot
         """Kept on this computer, like Widgets Settings' own row; the notice redraws every screen."""
-        if value in WEEK_STARTS:
-            save_week_starts_on(value)
+        self._apply_pref(self._prefs_core.set_week_start(value))
 
     def _on_week_start(self, _value: str) -> None:
         self._publish()
 
     @Slot(int)
     def setDragStep(self, minutes: int) -> None:
-        if "drag_step_min" in _FIELDS and minutes in DRAG_STEPS:
-            self._write({"drag_step_min": minutes})
+        self._apply_pref(self._prefs_core.set_drag_step(int(minutes)))
 
     @Slot(bool)
     def setUrgent(self, on: bool) -> None:
-        if _URGENT is not None:
-            self._write({_URGENT: bool(on)})
+        self._apply_pref(self._prefs_core.set_urgent(bool(on), _caps_json()))
 
     @Slot(bool)
     def setWeekendFree(self, on: bool) -> None:
-        if _WEEKEND_FREE is not None:
-            self._write({_WEEKEND_FREE: bool(on)})
+        self._apply_pref(self._prefs_core.set_weekend_free(bool(on), _caps_json()))
 
     @Slot(bool)
     def setShowWeekends(self, on: bool) -> None:
-        if _SHOW_WEEKENDS is not None:
-            self._write({_SHOW_WEEKENDS: bool(on)})
+        self._apply_pref(self._prefs_core.set_show_weekends(bool(on), _caps_json()))
 
     @Slot(bool)
     def setStartAtLogin(self, on: bool) -> None:
-        if "start_at_login" in _FIELDS:
-            self._write({"start_at_login": bool(on)}, login=bool(on))
+        self._apply_pref(self._prefs_core.set_start_at_login(bool(on)))
 
     @Slot(str)
     def setAnimations(self, value: str) -> None:
-        if value in ANIMATION_VALUES and "motion" in _FIELDS:
-            self._write({"motion": value})
+        self._apply_pref(self._prefs_core.set_animations(value))
 
     @Slot(str)
     def setOpenOn(self, value: str) -> None:
-        if value in OPEN_ON_VALUES and "preferred_view" in _FIELDS:
-            self._write({"preferred_view": value})
+        self._apply_pref(self._prefs_core.set_open_on(value))
 
     @Slot(str)
     def setPlanningStyle(self, value: str) -> None:
-        if value in PLANNING_VALUES and "planning_style" in _FIELDS:
-            self._write({"planning_style": value})
+        self._apply_pref(self._prefs_core.set_planning_style(value))
 
     @Slot(bool)
     def setShortcuts(self, on: bool) -> None:
