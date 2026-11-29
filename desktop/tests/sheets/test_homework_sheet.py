@@ -271,3 +271,17 @@ def test_the_homework_sheet_opens_with_a_title_field_and_a_named_next_button_on_
         shell.setMinimumWidth(WINDOW_MIN_WIDTH)
         shell.resize(1280, 800)
         pump(qapp)
+
+
+def test_edit_homework_shows_the_minutes_focused_of_the_estimate(
+    qapp: QApplication, shell: NativeWindow, sheets
+) -> None:
+    shell.session.assignments["essay"]["estimate_min"] = 60
+    shell.session.assignments["essay"]["focus_minutes"] = 25
+    sheets.editHomework("essay")
+    assert sheets.form["focusedLine"] == "Focused 25 of 60 min"
+    sheets.closeSheet()
+    sheets.answer("discard")
+    shell.session.assignments["essay"]["focus_minutes"] = 0
+    sheets.editHomework("essay")
+    assert sheets.form["focusedLine"] == ""

@@ -3614,6 +3614,11 @@ class NativeSession(QObject):
         when it ends. A homework is credited whichever week is open; a block, only from its own week."""
         return elapsed_minutes(self.focus, self.week_start, self.preferences, self.now_ms())
 
+    def focus_done_min(self) -> int:
+        """The minutes the End question names: the running work phase's, or the one a Break follows."""
+        decision = end_early_decision(self.focus, self.week_start, self.preferences, self.now_ms())
+        return int(decision["done"])
+
     def tick_focus(self) -> None:
         step = tick_step(
             self.focus, credits_waiting=bool(self._credits_waiting), busy=self.busy, now_ms=self.now_ms()
@@ -3655,6 +3660,8 @@ class NativeSession(QObject):
             self.focus_changed.emit()
             if not plan["alert_first"]:
                 self.alerts.emit([plan["alert"]])
+            if "say" in plan:
+                self._say(plan["say"])
         finally:
             self._focus_busy = False
 

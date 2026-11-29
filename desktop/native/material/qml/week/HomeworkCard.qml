@@ -10,6 +10,7 @@ Rectangle {
     property bool highContrast: false
     property string title: ""
     property string detail: ""
+    property string focused: ""
     property string tag: ""
     property string tagKind: "plain"
     property string reason: ""
@@ -106,6 +107,17 @@ Rectangle {
                     objectName: "homeworkDetail"
                     width: parent.width
                     text: card.detail
+                    color: m3.inkMuted
+                    wrapMode: Text.WordWrap
+                    font.family: M3Font.family
+                    font.pixelSize: M3Font.px(12)
+                    font.weight: 400
+                }
+                Text {
+                    objectName: "homeworkFocused"
+                    width: parent.width
+                    visible: card.focused !== ""
+                    text: card.focused
                     color: m3.inkMuted
                     wrapMode: Text.WordWrap
                     font.family: M3Font.family

@@ -163,7 +163,14 @@ class FocusBridge(QObject):
     def endQuestion(self) -> str:
         session = self._session()
         return flexweek_engine.views_focus_end_question(
-            self._state_json(), json.dumps(session.assignments), self.title, session.focus_elapsed_min()
+            self._state_json(), json.dumps(session.assignments), self.title, session.focus_done_min()
+        )
+
+    @Property(str, notify=changed)
+    def endedTotal(self) -> str:
+        """What an ended homework session says about the homework's focused minutes in all."""
+        return flexweek_engine.views_focus_ended_total(
+            self._state_json(), json.dumps(self._session().assignments)
         )
 
     @Slot()
@@ -249,6 +256,11 @@ class FocusBridge(QObject):
         # finishes when that load lands. A failed load leaves the ended timer for the next open.
         outcome = self._session().finish_focused_homework()
         self._do(flexweek_engine.views_focus_finish_step(outcome))
+
+    @Slot()
+    def doneForNow(self) -> None:  # noqa: N802 - the name QML calls
+        """End the finished session and leave the homework open; its minutes were credited when it ended."""
+        self.confirmEnd()
 
     @Slot()
     def finish(self) -> None:

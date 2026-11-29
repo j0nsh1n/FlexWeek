@@ -222,6 +222,11 @@ SheetFrame {
             theme: root.theme
             text: root.f.estimateLabel ? root.f.estimateLabel : ""
         }
+        FieldNote {
+            objectName: "homeworkFocusedLine"
+            theme: root.theme
+            text: root.f.focusedLine ? root.f.focusedLine : ""
+        }
         SegmentedButton {
             objectName: "homeworkQuick"
             theme: root.theme

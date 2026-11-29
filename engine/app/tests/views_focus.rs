@@ -391,7 +391,9 @@ fn an_ended_session_says_how_many_minutes_the_homework_has_had_in_total() {
 #[test]
 fn the_total_is_said_only_for_an_ended_session_on_homework_the_session_holds() {
     let held = json!({"essay2": {"completed": false, "focus_minutes": 55}});
-    assert_eq!(ended_total(&running_work(), &held).unwrap(), "");
+    let mut still_running = running_work();
+    still_running["assignmentId"] = json!("essay2");
+    assert_eq!(ended_total(&still_running, &held).unwrap(), "");
     assert_eq!(ended_total(&none(), &held).unwrap(), "");
     assert_eq!(
         ended_total(&ended_state(), &json!({"other": {}})).unwrap(),

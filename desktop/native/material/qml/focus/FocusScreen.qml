@@ -165,6 +165,21 @@ FocusScope {
             Accessible.name: text
         }
 
+        Text {
+            objectName: "focusTotal"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            text: root.focusBridge ? root.focusBridge.endedTotal : ""
+            color: palette.inkMuted
+            font.family: M3Font.family
+            font.pixelSize: M3Font.px(14)
+            font.weight: 400
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+
         Item {
             width: parent.width
             height: 24
@@ -176,7 +191,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 8
             function takeFocus() {
-                var order = [start, justTimer, pause, finished]
+                var order = [start, justTimer, pause, doneForNow, finished]
                 for (var index = 0; index < order.length; index++) {
                     if (order[index].visible) {
                         order[index].forceActiveFocus()
@@ -258,6 +273,20 @@ FocusScope {
             }
 
             Button {
+                id: doneForNow
+                objectName: "focusDoneForNow"
+                visible: root.focusBridge ? root.focusBridge.ended : false
+                theme: root.theme
+                density: root.density
+                reduceMotion: root.reduceMotion
+                highContrast: root.highContrast
+                kind: "tonal"
+                text: "Done for now"
+                accessName: "Done for now. End this session and keep the homework open"
+                onClicked: root.focusBridge.doneForNow()
+            }
+
+            Button {
                 id: finished
                 objectName: "focusFinished"
                 visible: root.focusBridge ? root.focusBridge.canFinishHomework : false
@@ -266,7 +295,7 @@ FocusScope {
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
                 kind: "tonal"
-                text: "Finished"
+                text: "Homework finished"
                 accessName: "Mark this homework as finished"
                 onClicked: root.focusBridge.markFinished()
             }
