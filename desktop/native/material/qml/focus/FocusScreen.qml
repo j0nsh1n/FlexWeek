@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import components 1.0
 
 // The focus timer as the whole window, as in the mockup's `?do=startFocus`. It only draws the
@@ -185,9 +186,9 @@ FocusScope {
             height: 24
         }
 
-        // Wraps onto a second line when the buttons do not fit (a narrow window, Large text) rather than
-        // running past the edge. The width is what the buttons need, up to the column's, so it stays centered.
-        Flow {
+        // One centered row; when the buttons do not fit (a narrow window, Large text) each takes its own
+        // centered line rather than running past the edge.
+        GridLayout {
             id: actions
             objectName: "focusActions"
             readonly property real natural: {
@@ -201,9 +202,19 @@ FocusScope {
                 }
                 return total + spacing * Math.max(0, shown - 1)
             }
-            width: Math.min(parent.width, natural)
+            readonly property int shown: {
+                var count = 0
+                for (var index = 0; index < children.length; index++) {
+                    if (children[index].visible)
+                        count++
+                }
+                return count
+            }
+            readonly property real spacing: 8
+            columns: natural <= parent.width ? Math.max(1, shown) : 1
+            rowSpacing: spacing
+            columnSpacing: spacing
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 8
             function takeFocus() {
                 var order = [start, justTimer, pause, doneForNow, finished]
                 for (var index = 0; index < order.length; index++) {
@@ -217,6 +228,7 @@ FocusScope {
 
             Button {
                 id: start
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusStart"
                 visible: root.focusBridge ? root.focusBridge.ready : false
                 theme: root.theme
@@ -231,6 +243,7 @@ FocusScope {
 
             Button {
                 id: justTimer
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusJustTimer"
                 visible: root.focusBridge ? root.focusBridge.ready && root.focusBridge.offered : false
                 theme: root.theme
@@ -245,6 +258,7 @@ FocusScope {
 
             Button {
                 id: skip
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusSkip"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -259,6 +273,7 @@ FocusScope {
 
             Button {
                 id: pause
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusPause"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -274,6 +289,7 @@ FocusScope {
 
             Button {
                 id: finish
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusFinish"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -288,6 +304,7 @@ FocusScope {
 
             Button {
                 id: doneForNow
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusDoneForNow"
                 visible: root.focusBridge ? root.focusBridge.ended : false
                 theme: root.theme
@@ -302,6 +319,7 @@ FocusScope {
 
             Button {
                 id: finished
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusFinished"
                 visible: root.focusBridge ? root.focusBridge.canFinishHomework : false
                 theme: root.theme
@@ -316,6 +334,7 @@ FocusScope {
 
             Button {
                 id: takeBreak
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusTakeBreak"
                 visible: root.focusBridge ? root.focusBridge.ended : false
                 theme: root.theme

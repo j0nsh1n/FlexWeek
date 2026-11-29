@@ -218,14 +218,20 @@ SheetFrame {
             wanted: root.f.estimate ? root.f.estimate : ""
             onTextEdited: (value) => root.sheets.setText("estimate", value)
         }
-        FieldNote {
-            theme: root.theme
-            text: root.f.estimateLabel ? root.f.estimateLabel : ""
-        }
-        FieldNote {
-            objectName: "homeworkFocusedLine"
-            theme: root.theme
-            text: root.f.focusedLine ? root.f.focusedLine : ""
+        // What the length reads as, and beside it how much has been focused, right under the box.
+        Row {
+            spacing: 16
+            FieldNote {
+                width: implicitWidth
+                theme: root.theme
+                text: root.f.estimateLabel ? root.f.estimateLabel : ""
+            }
+            FieldNote {
+                objectName: "homeworkFocusedLine"
+                width: implicitWidth
+                theme: root.theme
+                text: root.f.focusedLine ? root.f.focusedLine : ""
+            }
         }
         SegmentedButton {
             objectName: "homeworkQuick"
