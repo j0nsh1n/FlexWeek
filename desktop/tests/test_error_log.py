@@ -404,3 +404,46 @@ def test_threads_firing_the_same_error_at_once_say_it_once(tmp_path: Path) -> No
         for worker in workers:
             worker.join()
     assert rig.said == [GENERAL_WORDS]
+
+
+class Sealed(Exception):
+    """An exception that refuses new attributes of its own. Python's own (the traceback that contextlib puts
+    back) still go through, or no `with` block could carry it."""
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name.startswith("__"):
+            super().__setattr__(name, value)
+            return
+        raise AttributeError(name)
+
+
+def test_a_save_error_that_refuses_the_mark_still_goes_on_as_itself_and_reopens_the_sheet(
+    tmp_path: Path,
+) -> None:
+    reopened: list[bool] = []
+    try:
+        with error_log.saving(lambda: reopened.append(True)):
+            raise Sealed("the engine refused the save")
+    except Sealed:
+        pass
+    else:
+        raise AssertionError("the save's own error did not come out of saving()")
+    assert reopened == [True]
+
+
+def test_a_worker_error_whose_hand_off_to_the_ui_fails_is_logged_and_still_passed_on(tmp_path: Path) -> None:
+    def broken(_say: Callable[[], None]) -> None:
+        raise RuntimeError("Signal source has been deleted")
+
+    rig = Rig(tmp_path, ui=broken)
+    error = ValueError("raised on a worker")
+
+    def run() -> None:
+        rig.errors(*raised(error))
+
+    with rig.errors.event_loop():
+        worker = threading.Thread(target=run)
+        worker.start()
+        worker.join()
+    assert rig.passed_on == [error]
+    assert "Signal source has been deleted" in rig.path.read_text(encoding="utf-8")

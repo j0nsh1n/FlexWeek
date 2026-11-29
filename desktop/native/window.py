@@ -1123,10 +1123,15 @@ class NativeWindow(QObject):
         return page.bridge
 
     def run_on_ui(self, run) -> None:
-        """Runs `run` on the UI thread, from any thread: the way an error raised on a worker is told."""
+        """Runs `run` on the UI thread, from any thread: the way an error raised on a worker is told. Nothing
+        is queued once the window has shut down."""
+        if self._shut_down:
+            return
         self.ui_work.emit(run)
 
     def _run_ui_work(self, run) -> None:
+        if self._shut_down:
+            return
         run()
 
     def tell_problem(self, words: str) -> None:

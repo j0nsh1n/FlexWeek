@@ -14,7 +14,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -82,15 +82,18 @@ class ErrorLog:
 
 
 def mark_saving(error: BaseException) -> None:
-    """Says the error left a sheet's save, for the hook to read."""
-    setattr(error, SAVING_MARK, True)
+    """Says the error left a sheet's save, for the hook to read. An exception that refuses the mark goes on
+    unmarked rather than being replaced by the refusal."""
+    with suppress(AttributeError, TypeError):
+        object.__setattr__(error, SAVING_MARK, True)
 
 
 def _take_saving(error: BaseException) -> bool:
     """Whether the error was marked as a save's, and takes the mark off."""
-    marked = getattr(error, SAVING_MARK, False)
+    marked = getattr(error, SAVING_MARK, False) is True
     if marked:
-        delattr(error, SAVING_MARK)
+        with suppress(AttributeError, TypeError):
+            object.__delattr__(error, SAVING_MARK)
     return marked
 
 
@@ -162,7 +165,10 @@ class SlotErrors:
         if threading.get_ident() == self._ui_thread:
             say()
         elif self._on_ui is not None:
-            self._on_ui(say)
+            try:
+                self._on_ui(say)
+            except Exception:  # noqa: BLE001 - a hand-off that fails (the window already gone) is logged, not raised
+                self.log_current()
 
     def _is_new(self, saving: bool, kind: type[BaseException], error: BaseException) -> bool:
         """The same words are not said again within a few seconds. A save's words and the general ones are
