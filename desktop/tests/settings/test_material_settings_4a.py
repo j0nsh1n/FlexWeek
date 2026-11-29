@@ -119,6 +119,22 @@ def test_play_sounds_the_chosen_tone_at_the_saved_volume(
     assert heard == [("low", 40)]
 
 
+def test_play_uses_the_saved_volume_while_a_new_one_is_still_saving(
+    qapp: QApplication, window: NativeWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _open_settings(qapp, window, "alerts")
+    _save(qapp, window, {"alarm_tone": "low", "alert_volume": 40})
+    # The save is taken but never answered, so the new volume stays in flight.
+    monkeypatch.setattr(window.session, "save_preferences", lambda updates, then=None: True)
+    _panel(window).setVolume(20)
+    heard: list[tuple[str, float]] = []
+    monkeypatch.setattr(
+        _panel(window)._bell, "once", lambda tone, volume: heard.append((tone, volume)) or True
+    )
+    _panel(window).playTone()
+    assert heard == [("low", 40)]
+
+
 def test_play_with_spotify_and_no_link_rings_the_chime(
     qapp: QApplication, window: NativeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:

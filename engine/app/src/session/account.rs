@@ -245,6 +245,8 @@ impl Session {
             return self.failed(ticket, status, UNDISPLAYABLE, auth);
         };
         self.status.idle(ticket);
+        // Clear any progress or previous failure text so nothing stale shows after sign-in.
+        self.status.say("");
         if let Some(token) = started {
             self.frame.use_session(token);
         }
