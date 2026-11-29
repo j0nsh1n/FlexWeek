@@ -44,8 +44,9 @@ def _homework_run_to_its_end(window: NativeWindow, narrow: bool = False) -> None
     session = window.session
     show_material(app, window)
     if narrow:
-        window.setMinimumSize(min(800, window.minimumWidth()), min(600, window.minimumHeight()))
-        window.resize(800, 600)
+        # At the 800 px window minimum the three buttons still fit on one line, so a phone-narrow window.
+        window.setMinimumSize(min(480, window.minimumWidth()), min(720, window.minimumHeight()))
+        window.resize(480, 720)
         window._material_page.bridge._settings_bridge.setTextSize("larger")
         pump(app)
     session.add_homework(
@@ -161,7 +162,7 @@ SCREENS: list[Screen] = [
         area="focus",
         prepare=_homework_run_to_its_end_narrow,
         checks=(
-            "The same ended homework session as focus.material_homework_ended on an 800x600 window at "
+            "The same ended homework session as focus.material_homework_ended on a 480x720 window at "
             "Larger text: 'Done for now', 'Homework finished' and 'Take a break' wrap onto a second "
             "line in that order, left to right then down, and every button lies inside the screen's "
             "column. The total line under the heading wraps instead of being cut off."
