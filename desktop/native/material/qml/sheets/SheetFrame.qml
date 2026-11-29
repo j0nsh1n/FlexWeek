@@ -28,7 +28,13 @@ FocusScope {
     // An Edit sheet opens on the first click of a double-click on its block, so the second click lands on
     // the scrim: it must not count as a tap outside while it can still be that click.
     property bool guardDoubleClick: false
-    readonly property double shownAt: Date.now()
+    // Runs for one double-click interval from when the sheet is shown; a timer, not the wall clock, which QML
+    // never reads itself (backend/tests/test_one_wall_clock.py).
+    Timer {
+        id: justShown
+        running: true
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
     readonly property bool bottomSheet: phone && !alwaysCentered
     readonly property int margin: 24
     readonly property real cardWidth: bottomSheet ? width : Math.min(desktopMaxWidth, Math.max(0, width - 32))
@@ -97,8 +103,7 @@ FocusScope {
             onPressedChanged: {
                 if (pressed) {
                     onPopup = root.popupHolds(point.scenePressPosition)
-                    secondClick = root.guardDoubleClick
-                                  && Date.now() - root.shownAt < Application.styleHints.mouseDoubleClickInterval
+                    secondClick = root.guardDoubleClick && justShown.running
                 }
             }
             onTapped: (eventPoint) => {
