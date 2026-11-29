@@ -537,3 +537,76 @@ fn exported_words_match_constants() {
     assert_eq!(words["auth_phases"], json!(AUTH_PHASES));
     assert_eq!(words["phases"], json!(PHASES));
 }
+
+#[test]
+fn leaving_auth_clears_status_line_and_every_form_error() {
+    // Reset password: wrong recovery code followed by entering the app leaves nothing stale.
+    let mut state = AuthState::new(false, false, true);
+    state.show_reset();
+    state.on_status(WRONG_RECOVERY_CODE);
+    state.on_status("Recovering account\u{2026}");
+    assert_eq!(state.recovery_problem_text(), WRONG_RECOVERY_CODE);
+    assert_eq!(state.status_line(), "Recovering account\u{2026}");
+    assert!(state.show_app());
+    assert_eq!(state.phase(), "app");
+    assert_eq!(state.status_line(), "");
+    assert_eq!(state.recovery_problem_text(), "");
+    assert_eq!(state.username_problem(), "");
+    assert_eq!(state.password_problem(), "");
+    assert_eq!(state.new_password_problem(), "");
+    assert!(!state.why_open());
+
+    // A late wrong-code reply after reaching the app changes nothing.
+    assert!(!state.on_status(WRONG_RECOVERY_CODE));
+    assert!(!state.on_status("Signed out."));
+    assert_eq!(state.status_line(), "");
+    assert_eq!(state.recovery_problem_text(), "");
+
+    // Create account: moving to recovery codes clears prior errors and status.
+    let mut created = AuthState::new(false, false, true);
+    created.show_create();
+    created.on_status(USERNAME_TAKEN);
+    created.on_status("Creating account\u{2026}");
+    created.show_recovery(vec!["aaaa-bbbb".into()]);
+    assert_eq!(created.phase(), "recovery");
+    assert_eq!(created.username_problem(), "");
+    assert_eq!(created.status_line(), "");
+
+    // Entering setup also clears prior auth errors and status.
+    let mut setup = AuthState::new(false, false, true);
+    setup.show_sign_in(false);
+    setup.on_status(SIGN_IN_WRONG);
+    setup.on_status("Signed out.");
+    setup.set_phase("setup").unwrap();
+    assert_eq!(setup.password_problem(), "");
+    assert_eq!(setup.status_line(), "");
+    assert!(!setup.why_open());
+}
+
+#[test]
+fn submitting_a_valid_retry_clears_signed_out_and_prior_field_errors() {
+    let mut state = AuthState::new(false, false, true);
+    state.on_status("Signed out.");
+    assert_eq!(state.status_line(), "Signed out.");
+    state.set_username("alice".into());
+    state.set_password("a-long-test-password".into());
+    assert!(matches!(state.submit().unwrap(), SubmitAction::Login { .. }));
+    assert_eq!(state.status_line(), "");
+    assert_eq!(state.password_problem(), "");
+
+    let mut reset = AuthState::new(false, false, true);
+    reset.show_reset();
+    reset.set_username("alice".into());
+    reset.set_recovery_code("wrong-code".into());
+    reset.set_new_password("a-long-test-password".into());
+    reset.on_status(WRONG_RECOVERY_CODE);
+    assert_eq!(reset.recovery_problem_text(), WRONG_RECOVERY_CODE);
+    // Editing only the username and retrying still clears the old recovery-code error.
+    reset.set_username("alice2".into());
+    assert!(matches!(
+        reset.submit().unwrap(),
+        SubmitAction::Recover { .. }
+    ));
+    assert_eq!(reset.recovery_problem_text(), "");
+    assert_eq!(reset.status_line(), "");
+}
