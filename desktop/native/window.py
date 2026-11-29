@@ -865,16 +865,28 @@ class NativeWindow(QObject):
         return set_clock_24h((self.session.preferences or {}).get("clock_24h", False) is True)
 
     def _on_account(self, account: object) -> None:
+        self._notice_step = None
+        self._reminder_said = ""
+        self._telling = False
         if account is None:
             self._setup_active = False
             self._setup_checked = False
             self._setup_prefs = {}
             self._setup_work_windows = None
             self._setup_week = False
+            snack = self._snack_bridge()
+            if snack is not None and snack.snackText:
+                snack.note("")
             self._carried = self._read_carried()
             self._apply_appearance()
             self._show_page("authPage")
             return
+        snack = self._snack_bridge()
+        if snack is not None and snack.snackText:
+            snack.note("")
+        bridge = self._account_bridge()
+        if bridge is not None:
+            bridge.clear_auth_feedback()
         self._carry_look()
         self._apply_appearance()
 
@@ -1091,6 +1103,10 @@ class NativeWindow(QObject):
             return
         asked, self._telling = self._telling, False
         if not (asked or message not in ROUTINE_STATUS):
+            return
+        # Auth, recovery and setup screens own session status while they cover the week shell.
+        account = self._account_bridge()
+        if account is not None and account.owns_status():
             return
         if snack is not None:
             self._say_in_snack(snack, message)

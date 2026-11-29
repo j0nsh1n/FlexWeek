@@ -1042,6 +1042,7 @@ class NativeSession(QObject):
             else:
                 self._keep_session()
             self.account_changed.emit(self.account)
+            self.status.emit(self.message)
             # Sign-in does not clear the window the way sign-out does. Drop a finish that belonged
             # to the previous account before this account's week opens.
             self._clear_finish_intent()

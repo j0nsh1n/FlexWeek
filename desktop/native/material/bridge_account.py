@@ -410,6 +410,13 @@ class AccountBridge(QObject):
             self._skip_open = False
             self.changed.emit()
 
+    def owns_status(self) -> bool:
+        return bool(self._auth.owns_status())
+
+    def clear_auth_feedback(self) -> None:
+        if self._auth.clear_feedback() is not None:
+            self.changed.emit()
+
     # Setup
 
     def open_setup(self, state: Any, step: int) -> None:
