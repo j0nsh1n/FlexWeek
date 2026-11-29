@@ -49,7 +49,7 @@ def test_material_more_lists_the_planning_actions(
         "Week as a list",
         "Routines",
         "Quick focus",
-        "Replan all my homework",
+        "Plan leftover homework",
         "Copy day",
         "Copy last week's fixed times",
         "Copies of this week",

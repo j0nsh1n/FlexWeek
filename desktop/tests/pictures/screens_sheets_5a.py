@@ -107,7 +107,7 @@ SCREENS: list[Screen] = [
         id="sheets.m3_more",
         area="sheets",
         prepare=_more,
-        checks="The More menu: Replan all my homework and Reload this week have different icons.",
+        checks="The More menu: Plan leftover homework and Reload this week have different icons.",
         sources=SOURCES,
         styles=("material",),
     ),

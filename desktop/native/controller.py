@@ -2110,6 +2110,7 @@ class NativeSession(QObject):
         only: set[str] | None = None,
         join: bool = False,
         earliest_first: bool = False,
+        with_rest: bool = False,
         _prepared_weeks: dict[str, dict] | None = None,
         _overdue: set[str] | None = None,
         _new_left: set[str] | None = None,
@@ -2118,9 +2119,10 @@ class NativeSession(QObject):
         """Plan my homework. Homework that already has a time keeps it, except a session of this week whose
         time has passed unfinished.
 
-        `everything` is Replan all my homework. `only` finds new times for named work. Nothing is
-        placed before now. `earliest_first` (Place now) puts each named block at the first gap that
-        fits all of it, instead of the planner's usual order, and says where it went in `placed_where`.
+        `everything` is Plan leftover homework. `only` finds new times for named work, and `with_rest`
+        plans the rest of the week after it as Plan does. Nothing is placed before now.
+        `earliest_first` (Place now) puts each named block at the first gap that fits all of it, instead
+        of the planner's usual order, and says where it went in `placed_where`.
         """
         clock = datetime.fromtimestamp(self.now_ms() / 1000)
         prepared = json.loads(
@@ -2141,6 +2143,7 @@ class NativeSession(QObject):
                         "everything": everything,
                         "only": None if only is None else list(only),
                         "earliest_first": earliest_first,
+                        "with_rest": with_rest,
                         "prepared_weeks": _prepared_weeks,
                         "overdue": None if _overdue is None else list(_overdue),
                     }
@@ -2179,7 +2182,11 @@ class NativeSession(QObject):
                                 only=only,
                                 join=join,
                                 earliest_first=earliest_first,
+                                with_rest=with_rest,
                                 _prepared_weeks=fetched,
+                                _overdue=_overdue,
+                                _new_left=_new_left,
+                                _dirty_before=_dirty_before,
                             )
                         return
                     week_start = earlier.pop(0)
@@ -3003,12 +3010,29 @@ class NativeSession(QObject):
             )
         )
 
-    def plan_left(self, assignment_ids: list[str]) -> None:
+    def before_planning(self, items: list[dict]) -> dict:
+        """Whether Plan asks about the unfinished `items` first, and with what words. Once a week."""
+        return json.loads(
+            flexweek_engine.session_before_planning(
+                json.dumps(items), self.week_start, self.plan_asked_week
+            )
+        )
+
+    def plan_left(
+        self, assignment_ids: list[str], *, everything: bool = False, with_rest: bool = False
+    ) -> None:
         """"Plan into this week": each one gets a session in this week for the time it has left, and Plan
-        finds those times as it does any homework's. The time left in the earlier week stays where it was."""
-        if flexweek_engine.session_plan_left_skipped(
-            self.busy, self.conflict, self.pending_save is not None
-        ):
+        finds those times as it does any homework's. With `with_rest` the rest of the week is planned as
+        Plan does. The time left in the earlier week stays where it was."""
+        gate = json.loads(
+            flexweek_engine.session_plan_left_gate(
+                self.busy, self.planning, self.conflict, self.pending_save is not None
+            )
+        )
+        if gate["kind"] == "say":
+            self._say(gate["say"])
+            return
+        if gate["kind"] == "skip":
             return
         ids = list(assignment_ids)
         plan = json.loads(
@@ -3034,7 +3058,9 @@ class NativeSession(QObject):
         if made:
             self._touch("planning unfinished homework", blocks=plan["blocks"])
         self.solve(
+            everything=everything,
             only=set(plan["targets"]),
+            with_rest=with_rest,
             _overdue=set(plan["overdue_targets"]),
             _new_left=made,
             _dirty_before=dirty_before,

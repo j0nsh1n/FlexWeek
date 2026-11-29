@@ -24,7 +24,7 @@ def _asked(qapp, window: NativeWindow, monkeypatch):
     root = show_material(qapp, window)
     monkeypatch.setattr(window, "_unfinished_items", lambda: LEFT)
     said: list[tuple[str, list[str]]] = []
-    monkeypatch.setattr(window.session, "plan_left", lambda ids: said.append(("plan", list(ids))))
+    monkeypatch.setattr(window.session, "plan_left", lambda ids, **_: said.append(("plan", list(ids))))
     monkeypatch.setattr(window.session, "did_these", lambda ids: said.append(("did", list(ids))))
     window._material_page.bridge.plan()
     return root, said
@@ -42,8 +42,9 @@ def test_the_question_uses_the_widgets_words_and_answers(qapp, window, monkeypat
         ("Not now", "They stay on the list, and you won't be asked again this week."),
     ]
     assert find(root, "sheetPrompt").property("visible")
-    picked = find(root, "prompt_card_not").property("picked")
-    assert picked is True, "the answer that changes nothing is picked first"
+    picked = find(root, "prompt_card_plan").property("picked")
+    assert picked is True, "Plan into this week is picked first"
+    assert find(root, "prompt_card_not").property("picked") is False
     assert said == []
 
 
@@ -57,6 +58,7 @@ def test_the_answers_do_what_the_widgets_sheet_did(qapp, window, monkeypatch, bu
     click(window, find(root, "prompt_confirm"))
     assert said == expected
     assert not window._material_page.bridge.sheets.ask
+    assert window.session.plan_asked_week == window.session.week_start
 
 
 @pytest.mark.parametrize("how", ["not", "cancel", "esc"])
@@ -64,6 +66,7 @@ def test_not_now_cancel_and_escape_do_not_ask_again_this_week(qapp, window, monk
     root, said = _asked(qapp, window, monkeypatch)
     window.session.plan_asked_week = None
     if how == "not":
+        click(window, find(root, "prompt_card_not"))
         click(window, find(root, "prompt_confirm"))
     elif how == "cancel":
         click(window, find(root, "prompt_stay"))
@@ -71,3 +74,35 @@ def test_not_now_cancel_and_escape_do_not_ask_again_this_week(qapp, window, monk
         window._material_page.bridge.sheets.closeSheet()
     assert said == []
     assert window.session.plan_asked_week == window.session.week_start
+
+
+def test_not_now_says_nothing_was_planned(qapp, window, monkeypatch) -> None:
+    root, said = _asked(qapp, window, monkeypatch)
+    click(window, find(root, "prompt_card_not"))
+    click(window, find(root, "prompt_confirm"))
+    assert said == []
+    snack = window._material_page.bridge
+    assert snack.snackText == "Nothing planned. Your homework is still in the side panel."
+
+
+@pytest.mark.parametrize("how", ["plan", "did", "not", "cancel", "esc"])
+def test_the_question_comes_once_a_week_whatever_the_answer(qapp, window, monkeypatch, how) -> None:
+    root, _said = _asked(qapp, window, monkeypatch)
+    if how == "cancel":
+        click(window, find(root, "prompt_stay"))
+    elif how == "esc":
+        window._material_page.bridge.sheets.closeSheet()
+    else:
+        click(window, find(root, f"prompt_card_{how}"))
+        click(window, find(root, "prompt_confirm"))
+    planned: list[bool] = []
+    monkeypatch.setattr(
+        window.session, "solve", lambda **kwargs: planned.append(kwargs.get("everything", False))
+    )
+    window._plan_with_left_over()
+    assert not window._material_page.bridge.sheets.ask, "Plan goes straight on once the week was asked"
+    assert planned == [False]
+    # Another week is a new question.
+    window.session.plan_asked_week = "1999-01-04"
+    window._plan_with_left_over()
+    assert window._material_page.bridge.sheets.ask

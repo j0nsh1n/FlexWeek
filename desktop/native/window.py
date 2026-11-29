@@ -1530,39 +1530,45 @@ class NativeWindow(QObject):
 
     def _plan_with_left_over(self, everything: bool = False) -> None:
         items = self._unfinished_items()
-        if not items:
-            if everything:
-                self.session.solve(everything=True)
-            else:
-                self.session.solve()
+        decision = self.session.before_planning(items)
+        if decision["kind"] == "go":
+            self.session.solve(everything=everything)
             return
-        overdue = sum(item.get("left_over_state") == "overdue" for item in items)
-        carried = len(items) - overdue
-        parts = []
-        if overdue:
-            parts.append(f"{overdue} overdue")
-        if carried:
-            parts.append(f"{carried} left from last week")
+        ids = [item["id"] for item in items]
+
+        def asked(answer: Callable[[], None]) -> Callable[[], None]:
+            def run() -> None:
+                self.session.plan_asked_week = self.session.week_start
+                answer()
+
+            return run
+
         def plan_them() -> None:
-            self.session.plan_left([item["id"] for item in items])
+            self.session.plan_left(ids, everything=everything, with_rest=True)
 
         def did_them() -> None:
-            self.session.did_these([item["id"] for item in items])
+            self.session.did_these(ids)
 
         def not_now() -> None:
-            self.session.plan_asked_week = self.session.week_start
+            self._set_notice(decision["not_now_words"], "", None)
 
         page = self._material_shown()
         if page is not None:
             page.bridge.sheets.pose_question(
-                self.before_planning_question(", ".join(parts)),
-                {"plan": plan_them, "did": did_them, "not": not_now, "stay": not_now, "dismiss": not_now},
+                self.before_planning_question(decision["body"]),
+                {
+                    "plan": asked(plan_them),
+                    "did": asked(did_them),
+                    "not": asked(not_now),
+                    "stay": asked(lambda: None),
+                    "dismiss": asked(lambda: None),
+                },
             )
 
     @staticmethod
     def before_planning_question(body: str) -> dict:
-        """What Plan asks when homework is left over, for Material's prompt: three choice cards, Not now
-        picked first as the answer that changes nothing (Jonathan, 2026-11-18)."""
+        """What Plan asks when homework is left over, for Material's prompt: three choice cards, Plan into
+        this week picked first (Jonathan, 2026-11-28)."""
         return {
             "id": "before-planning",
             "title": "Before planning",
@@ -1581,7 +1587,7 @@ class NativeWindow(QObject):
                     "line": "They stay on the list, and you won't be asked again this week.",
                 },
             ],
-            "pick": 2,
+            "pick": 0,
             "confirm": "Continue",
         }
 
