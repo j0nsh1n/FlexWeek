@@ -8,6 +8,8 @@ use flexweek_engine::stored::{self, py_int, truthy, type_name};
 use flexweek_engine::{EngineError, EngineResult, ErrorKind};
 use serde_json::{Map, Value, json};
 
+use crate::views::setup_defaults::NEW_ACCOUNT_CUTOFF;
+
 /// Study hours limit shared by first-run setup, Settings and the service validator.
 pub const MAX_WORK_WINDOWS: usize = 21;
 
@@ -114,6 +116,8 @@ pub struct SetupQueue {
     prefs: Map<String, Value>,
     windows: Option<Value>,
     week: bool,
+    /// The new-account cutoff has been queued again after a failed save; it is tried once more only.
+    cutoff_retried: bool,
 }
 
 impl SetupQueue {
@@ -147,6 +151,22 @@ impl SetupQueue {
             return SetupStep::Week;
         }
         SetupStep::Nothing
+    }
+
+    /// What happened to the save that carried `sent`. One that failed lost the 10:00 PM a new account
+    /// starts with (audit J34), and nothing else writes it again: queue it once more so the next write
+    /// carries it, unless the student has answered the cutoff since. Saves that went through, other
+    /// answers and other times are not retried here. Returns whether it was queued.
+    pub fn retry_new_account_cutoff(&mut self, sent: &Map<String, Value>, kept: bool) -> bool {
+        let was_default =
+            sent.get("day_cutoff").and_then(Value::as_str) == Some(NEW_ACCOUNT_CUTOFF);
+        if kept || !was_default || self.cutoff_retried || self.prefs.contains_key("day_cutoff") {
+            return false;
+        }
+        self.cutoff_retried = true;
+        self.prefs
+            .insert("day_cutoff".into(), json!(NEW_ACCOUNT_CUTOFF));
+        true
     }
 
     pub fn prefs(&self) -> &Map<String, Value> {

@@ -728,3 +728,68 @@ fn work_window_constants_match_contract() {
         "Check the days and times in Study hours and Protected time."
     );
 }
+
+/// A failed save of a new account's 10:00 PM default must not lose it (audit J34 review, finding 4):
+/// the next write carries it again, once, and a later answer of the student's always wins.
+fn sent_default(queue: &mut SetupQueue) -> Map<String, Value> {
+    kept(queue, json!({ "day_cutoff": "22:00" }), None, false);
+    match queue.next(true, false, true) {
+        SetupStep::Preferences(sent) => sent,
+        other => panic!("expected the default to be sent, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_failed_new_account_cutoff_is_queued_again_for_the_next_write() {
+    let mut queue = SetupQueue::default();
+    let sent = sent_default(&mut queue);
+    assert!(!queue.has_pending());
+
+    assert!(queue.retry_new_account_cutoff(&sent, false));
+    assert_eq!(queue.prefs(), &object(json!({ "day_cutoff": "22:00" })));
+}
+
+#[test]
+fn a_failed_default_never_replaces_a_cutoff_the_student_answered_since() {
+    let mut queue = SetupQueue::default();
+    let sent = sent_default(&mut queue);
+    kept(&mut queue, json!({ "day_cutoff": "21:00" }), None, false);
+    assert!(!queue.retry_new_account_cutoff(&sent, false));
+    assert_eq!(queue.prefs(), &object(json!({ "day_cutoff": "21:00" })));
+
+    let mut cleared = SetupQueue::default();
+    let sent = sent_default(&mut cleared);
+    kept(&mut cleared, json!({ "day_cutoff": null }), None, false);
+    assert!(!cleared.retry_new_account_cutoff(&sent, false));
+    assert_eq!(cleared.prefs(), &object(json!({ "day_cutoff": null })));
+}
+
+#[test]
+fn a_default_that_was_saved_is_not_queued_again() {
+    let mut queue = SetupQueue::default();
+    let sent = sent_default(&mut queue);
+    assert!(!queue.retry_new_account_cutoff(&sent, true));
+    assert!(!queue.has_pending());
+}
+
+#[test]
+fn only_the_default_cutoff_is_queued_again() {
+    let mut queue = SetupQueue::default();
+    assert!(!queue.retry_new_account_cutoff(&object(json!({ "clock_24h": true })), false));
+    assert!(!queue.retry_new_account_cutoff(&object(json!({ "day_cutoff": "21:00" })), false));
+    assert!(!queue.retry_new_account_cutoff(&object(json!({ "day_cutoff": null })), false));
+    assert!(!queue.has_pending());
+}
+
+#[test]
+fn a_failed_default_is_queued_again_once_and_a_new_account_starts_fresh() {
+    let mut queue = SetupQueue::default();
+    let sent = sent_default(&mut queue);
+    assert!(queue.retry_new_account_cutoff(&sent, false));
+    queue.next(true, false, true);
+    assert!(!queue.retry_new_account_cutoff(&sent, false));
+    assert!(!queue.has_pending());
+
+    queue.clear();
+    assert!(queue.retry_new_account_cutoff(&sent, false));
+}

@@ -316,6 +316,14 @@ impl SetupQueueHandle {
         guard(|| Ok(self.locked()?.has_pending()))
     }
 
+    /// Queue a new account's 10:00 PM again when the save that carried it failed (`kept` is false).
+    fn retry_new_account_cutoff(&self, sent: &str, kept: bool) -> PyResult<bool> {
+        guard(|| {
+            let sent = parse_object(sent, "sent updates")?;
+            Ok(self.locked()?.retry_new_account_cutoff(&sent, kept))
+        })
+    }
+
     #[pyo3(signature = (current_id, incoming_id))]
     fn drop_if_other_account(&self, current_id: Option<&str>, incoming_id: &str) -> PyResult<bool> {
         guard(|| {

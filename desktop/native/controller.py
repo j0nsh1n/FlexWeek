@@ -1037,6 +1037,9 @@ class NativeSession(QObject):
             self._drop_other_setup(data["id"])
             self._went_idle()
             self.account = {"id": data["id"], "username": data["username"]}
+            # Signing in is not registering: a registration this session must not give another account
+            # its new-account defaults.
+            self.new_account = False
             if event["how"] == "resume":
                 self.keep_signed_in = True
             else:
@@ -1569,7 +1572,10 @@ class NativeSession(QObject):
             )
         )
         if step["step"] == "preferences":
-            self.save_preferences(step["updates"])
+            sent = json.dumps(step["updates"])
+            self.save_preferences(
+                step["updates"], lambda kept: self._setup.retry_new_account_cutoff(sent, kept)
+            )
         elif step["step"] == "windows":
             self.save_availability(step["protected"], step["day_cutoff"], step["work_windows"])
         elif step["step"] == "week":
