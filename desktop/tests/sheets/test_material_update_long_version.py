@@ -36,9 +36,18 @@ def right_edge(item: QObject, width: float) -> float:
     return item.mapToScene(QPointF(width, 0)).x()
 
 
-def open_update(qapp: QApplication, window: NativeWindow, monkeypatch: pytest.MonkeyPatch) -> QObject:
+def open_update(
+    qapp: QApplication,
+    window: NativeWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    size: tuple[int, int] = (1280, 800),
+) -> QObject:
     _update_rig(window, monkeypatch)
     root, _quick = _material(qapp, window)
+    # Showing Material resets the window to 1280x800, so a narrower window is set after it.
+    window.resize(*size)
+    pump(qapp, 20)
+    assert int(root.property("width")) == size[0], "the window is not the width this case is about"
     window._update_asked = True
     window._on_update_found({"version": DEVELOPER_VERSION, "notes": NOTES})
     pump(qapp, 40)
@@ -63,9 +72,7 @@ def check_version_fits(root: QObject) -> None:
 def test_a_developer_version_stays_inside_the_update_card(
     qapp: QApplication, window: NativeWindow, monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]
 ) -> None:
-    window.resize(*size)
-    pump(qapp, 20)
-    check_version_fits(open_update(qapp, window, monkeypatch))
+    check_version_fits(open_update(qapp, window, monkeypatch, size))
     _sheets(window).forceClose()
     pump(qapp)
 
@@ -73,8 +80,6 @@ def test_a_developer_version_stays_inside_the_update_card(
 def test_a_developer_version_stays_inside_the_update_card_at_large_text(
     qapp: QApplication, window: NativeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    window.resize(1280, 800)
-    pump(qapp, 20)
     _material(qapp, window)
     with _text_size(window, qapp, "large"):
         check_version_fits(open_update(qapp, window, monkeypatch))

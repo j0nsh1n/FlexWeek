@@ -1,8 +1,11 @@
 """A double-click on a fixed block opens its Edit sheet once and the sheet stays open (J40).
 
-The first click opens the sheet at once, so the second click of the pair lands on the sheet's scrim; a block
-that sits outside the 560 px card (Monday, on the left of Week and Day) would have its sheet closed again.
-Expected values: the Edit fixed time sheet for Club, open after one click, after Enter, and after two.
+The first click opens the sheet at once, so the second click of the pair lands on whatever the sheet put under
+that spot. On a block outside the 560 px card (Monday, on the left of Week and Day) that is the scrim, which
+closed the sheet again. On a block under the card (Wednesday to Saturday on Week, most of Day at 1280x800) it
+is one of the sheet's own controls: Cancel closed it, Delete asked "Delete fixed time", and so on.
+Expected values: the Edit fixed time sheet for Club, open after one click, after Enter, and after two, with
+nothing the sheet shows pressed by the second click; a later click on the same control still works.
 """
 
 # ruff: noqa: F811  (pytest fixtures imported by name)
@@ -35,8 +38,10 @@ NO_MODIFIER = Qt.KeyboardModifier.NoModifier
 LEFT = Qt.MouseButton.LeftButton
 
 
-def club_on_monday(qapp, window: NativeWindow, screen: str) -> QObject:
-    """Material on Week or on Day (opened on Monday) with Club at 17:30 on Monday, and its block."""
+def club_blocks(
+    qapp, window: NativeWindow, screen: str, days: list[int], start: str = "17:30", minutes: int = 60
+) -> tuple[QObject, list[QObject]]:
+    """Material on Week or on Day (opened on Monday) with Club on the given days, and its blocks."""
     root = material_week(qapp, window)
     window.session.add_block(
         {
@@ -44,9 +49,9 @@ def club_on_monday(qapp, window: NativeWindow, screen: str) -> QObject:
             "title": "Club",
             "kind": "locked",
             "category": "extra",
-            "start": "17:30",
-            "duration_min": 60,
-            "days": [MONDAY],
+            "start": start,
+            "duration_min": minutes,
+            "days": days,
         }
     )
     window.session.save()
@@ -66,15 +71,21 @@ def club_on_monday(qapp, window: NativeWindow, screen: str) -> QObject:
         )
     else:
         scope = root
-    block = next(
+    blocks = [
         b
         for b in named(scope, "weekBlock")
         if any(str(t.property("text")) == "Club" for t in named(b, "title"))
-    )
-    # Focus scrolls the block into view, as the student's own scrolling would.
-    block.forceActiveFocus()
+    ]
+    assert len(blocks) == len(days), f"{len(blocks)} Club blocks for {days}"
+    return scope, blocks
+
+
+def club_on_monday(qapp, window: NativeWindow, screen: str) -> QObject:
+    """Club at 17:30 on Monday, brought into view as the student's own scrolling would."""
+    _scope, blocks = club_blocks(qapp, window, screen, [MONDAY])
+    blocks[0].forceActiveFocus()
     pump(qapp)
-    return block
+    return blocks[0]
 
 
 def left_edge(block: QObject) -> QPoint:
@@ -131,3 +142,75 @@ def test_a_single_click_and_enter_still_open_the_edit_sheet(qapp, window: Native
     assert sheets.form["title"] == "Club"
     sheets.forceClose()
     pump(qapp)
+
+
+CONTROLS = ["blockCancel", "deleteBlock"]
+
+
+def under_a_control(qapp, window: NativeWindow, screen: str, control: str) -> tuple[QObject, QPoint]:
+    """A Club block, scrolled so that the Edit sheet's control (Cancel or Delete) will sit under the middle of
+    it, and that spot. Week has Club on Wednesday, Friday and Saturday, so one of them lies under the control;
+    Day has Club on Monday, a block as wide as the card."""
+    days = [2, 4, 5] if screen == "week" else [MONDAY]
+    _scope, blocks = club_blocks(qapp, window, screen, days, start="15:00", minutes=120)
+    root = window._material_page.root
+    sheets = bridge(window).sheets
+    # The sheet is the same for every day, so it is opened once only to learn where its control sits.
+    sheets.editBlock("club", days[0])
+    wait_until(qapp, lambda: sheets.kind == "block")
+    pump(qapp, 40)
+    spot = centre(find(root, control))
+    sheets.forceClose()
+    pump(qapp)
+    assert sheets.kind == ""
+
+    def holds(block: QObject) -> bool:
+        local = block.mapFromScene(QPointF(spot))
+        return 0 <= local.x() < block.width()
+
+    lying_under = [b for b in blocks if holds(b)]
+    assert lying_under, f"no Club block is as wide as the {control} button's place at {spot}"
+    block = lying_under[0]
+    scroller = qml(root, "weekScroller" if screen == "week" else "dayScroller")
+    middle = block.mapToScene(QPointF(0, block.height() / 2)).y()
+    scroller.setProperty("contentY", float(scroller.property("contentY")) + middle - spot.y())
+    pump(qapp)
+    local = block.mapFromScene(QPointF(spot))
+    assert 0 <= local.x() < block.width() and 0 <= local.y() < block.height(), (
+        f"the block does not cover the {control} button's place at {spot}"
+    )
+    return block, spot
+
+
+@pytest.mark.parametrize("control", CONTROLS)
+@pytest.mark.parametrize("screen", ["week", "day"])
+def test_the_second_click_of_a_double_click_presses_nothing_the_sheet_shows(
+    qapp, window: NativeWindow, screen: str, control: str
+) -> None:
+    _block, spot = under_a_control(qapp, window, screen, control)
+    sheets = bridge(window).sheets
+    opened = []
+    sheets.changed.connect(lambda: opened.append(str(sheets.kind)))
+    QTest.mouseDClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    pump(qapp, 40)
+    assert sheets.kind == "block", f"the second click reached {control}"
+    assert sheets.form["heading"] == "Edit fixed time"
+    assert sheets.ask == {}, f"the second click reached {control}"
+    assert opened and opened[-1] == "block" and "" not in opened
+    sheets.forceClose()
+    pump(qapp)
+
+
+@pytest.mark.parametrize("screen", ["week", "day"])
+def test_a_click_elsewhere_right_after_the_first_still_reaches_the_sheet(
+    qapp, window: NativeWindow, screen: str
+) -> None:
+    block, spot = under_a_control(qapp, window, screen, "blockCancel")
+    sheets = bridge(window).sheets
+    away = QPoint(spot.x(), spot.y() - 40)
+    local = block.mapFromScene(QPointF(away))
+    assert 0 <= local.y() < block.height(), "the first click must land on the block"
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, away)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "")
