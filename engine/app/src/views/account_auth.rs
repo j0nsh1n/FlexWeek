@@ -252,6 +252,10 @@ pub struct AuthState {
     new_password: String,
     problems: FieldProblems,
     status: String,
+    /// The kept session just failed to resume, so `SIGN_IN_AGAIN` is news about it, not a failed sign-in.
+    resume_failed: bool,
+    /// The status line holds `SIGN_IN_AGAIN` that arrived straight after a failed resume.
+    status_is_resume_notice: bool,
     why_open: bool,
     codes: Vec<String>,
     ack: bool,
@@ -277,6 +281,8 @@ impl AuthState {
             new_password: String::new(),
             problems: FieldProblems::default(),
             status: String::new(),
+            resume_failed: false,
+            status_is_resume_notice: false,
             why_open: false,
             codes: Vec::new(),
             ack: false,
@@ -609,7 +615,7 @@ impl AuthState {
             && !self.status.ends_with('\u{2026}')
             && self.status != SIGNED_OUT
             && self.status != SESSION_ENDED
-            && self.status != SIGN_IN_AGAIN
+            && !(self.status == SIGN_IN_AGAIN && self.status_is_resume_notice)
     }
 
     pub fn status_line(&self) -> &str {
@@ -659,6 +665,7 @@ impl AuthState {
     pub fn on_resume_failed(&mut self) -> bool {
         if self.phase == AuthPhase::Opening {
             self.phase = AuthPhase::SignIn;
+            self.resume_failed = true;
             return true;
         }
         false
@@ -668,6 +675,9 @@ impl AuthState {
         if !self.phase.is_auth() {
             return false;
         }
+        // Only the words that follow the failed resume belong to it.
+        let after_resume = std::mem::take(&mut self.resume_failed);
+        self.status_is_resume_notice = after_resume && message == SIGN_IN_AGAIN;
         if message.is_empty() {
             self.clear_problems();
             self.status.clear();
@@ -695,6 +705,7 @@ impl AuthState {
     }
 
     pub fn show_problem(&mut self, message: &str) {
+        self.status_is_resume_notice = false;
         self.clear_problems();
         if let Some(field) = field_for(self.phase, message) {
             self.problems.set(field, message.to_string());

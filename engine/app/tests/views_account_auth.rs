@@ -680,8 +680,8 @@ fn only_a_problem_in_the_status_line_counts_as_an_error() {
 
     state.on_status(SIGN_IN_AGAIN);
     assert!(
-        !state.status_is_error(),
-        "asking to sign in again is a notice"
+        state.status_is_error(),
+        "a sign-in the service refused without a reason is a failed sign-in, an error"
     );
 
     state.show_problem("Could not reach the server.");
@@ -692,4 +692,24 @@ fn only_a_problem_in_the_status_line_counts_as_an_error() {
 
     state.on_status("");
     assert!(!state.status_is_error());
+}
+
+#[test]
+fn asking_to_sign_in_again_after_a_kept_session_failed_is_a_notice() {
+    let mut state = AuthState::new(false, true, true);
+    assert_eq!(state.phase(), "opening");
+
+    assert!(state.on_resume_failed());
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        !state.status_is_error(),
+        "the kept session ending is news, not a mistake of the student's"
+    );
+
+    state.on_status("Signing in\u{2026}");
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        state.status_is_error(),
+        "the same words after the student pressed Sign in are a failed sign-in"
+    );
 }
