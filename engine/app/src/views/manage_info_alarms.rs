@@ -825,6 +825,8 @@ impl AccountSheetState {
         self.pending = None;
     }
 
+    pub fn request_ended(&mut self) {}
+
     pub fn act(
         &mut self,
         kind: &str,

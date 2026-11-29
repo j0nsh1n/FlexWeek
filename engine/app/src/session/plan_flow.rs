@@ -553,6 +553,10 @@ pub fn fail_words(planning: bool, status: i64, message: &str) -> String {
     }
 }
 
+pub fn fail_reload(_status: i64, _message: &str) -> Option<&'static str> {
+    None
+}
+
 // One argument per fact the window already holds. Folding them would only rename the same facts.
 #[allow(clippy::too_many_arguments)]
 pub fn touch_settle(

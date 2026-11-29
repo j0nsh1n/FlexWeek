@@ -686,6 +686,11 @@ fn sign_in_and_sign_up_name_the_first_problem() {
         "Passwords have at least 12 characters. Try again, or choose Forgot password."
     );
     assert_eq!(copy::sign_in_problem("sam", "long-enough-pw").unwrap(), "");
+    assert_eq!(
+        copy::sign_in_problem("sam", &"p".repeat(129)).unwrap(),
+        "Use 128 characters or fewer."
+    );
+    assert_eq!(copy::sign_in_problem("sam", &"p".repeat(128)).unwrap(), "");
     assert!(!copy::username_ok("ab"));
     assert!(copy::username_ok("abc"));
     assert!(copy::username_ok("a_b"));

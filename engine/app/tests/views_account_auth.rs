@@ -256,6 +256,54 @@ fn reset_submit_validates_recovery_fields_and_strips_username_and_code() {
 }
 
 #[test]
+fn reset_checks_each_field_against_the_services_rules_before_sending() {
+    let length = "That recovery code isn't the right length. Check it and try again.";
+    let hint = "Use 3 to 32 letters, numbers or underscores, with no spaces.";
+    let long = "Use 128 characters or fewer.";
+    assert_eq!(recovery_problem("jo hn", "aaaa-bbbb", "twelve_chars"), hint);
+    assert_eq!(recovery_problem("ab", "aaaa-bbbb", "twelve_chars"), hint);
+    assert_eq!(recovery_problem("alex", "short12", "twelve_chars"), length);
+    assert_eq!(
+        recovery_problem("alex", &"c".repeat(65), "twelve_chars"),
+        length
+    );
+    assert_eq!(recovery_problem("alex", &"c".repeat(64), "twelve_chars"), "");
+    assert_eq!(recovery_problem("alex", "c1234567", "twelve_chars"), "");
+    assert_eq!(recovery_problem("alex", "aaaa-bbbb", &"p".repeat(129)), long);
+    assert_eq!(recovery_problem("alex", "aaaa-bbbb", &"p".repeat(128)), "");
+
+    // Each message lands under its own box, and nothing is sent.
+    let mut state = AuthState::new(false, false, true);
+    state.show_reset();
+    state.set_username("jo hn".into());
+    state.set_recovery_code("short12".into());
+    state.set_new_password("twelve_chars".into());
+    assert_eq!(state.submit().unwrap(), SubmitAction::Problem);
+    assert_eq!(state.username_problem(), hint);
+    state.set_username("john".into());
+    assert_eq!(state.submit().unwrap(), SubmitAction::Problem);
+    assert_eq!(state.recovery_problem_text(), length);
+    state.set_recovery_code("c1234567".into());
+    state.set_new_password("p".repeat(129));
+    assert_eq!(state.submit().unwrap(), SubmitAction::Problem);
+    assert_eq!(state.new_password_problem(), long);
+}
+
+#[test]
+fn sign_in_refuses_a_password_over_the_services_maximum_under_the_password_box() {
+    let mut state = AuthState::new(false, false, true);
+    state.set_username("sam".into());
+    state.set_password("p".repeat(129));
+    assert_eq!(state.submit().unwrap(), SubmitAction::Problem);
+    assert_eq!(state.password_problem(), "Use 128 characters or fewer.");
+    state.set_password("p".repeat(128));
+    assert!(matches!(
+        state.submit().unwrap(),
+        SubmitAction::Login { .. }
+    ));
+}
+
+#[test]
 fn submit_does_nothing_outside_auth_phases() {
     for phase in ["opening", "recovery", "setup", "app"] {
         let mut state = AuthState::new(false, false, true);

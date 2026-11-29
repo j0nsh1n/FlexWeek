@@ -820,8 +820,8 @@ fn mapped_refusal_reasons_say_plain_student_words() {
         ),
         (
             422,
-            json!("Check the days and times in Study hours and Protected time."),
-            "Check the days and times of your study hours and protected time.",
+            json!("assignment_id must name an assignment of this account"),
+            "This homework was deleted on another device. FlexWeek reloaded your week; try again.",
         ),
         (
             422,
@@ -859,18 +859,18 @@ fn mapped_refusal_reasons_say_plain_student_words() {
         ),
         (
             409,
-            json!("This week changed in another window. Reload before saving."),
-            "This week changed in another window. Reload before saving.",
+            json!("This week changed on another device. Reload before saving."),
+            "This week changed on another device. Reload before saving.",
         ),
         (
             409,
-            json!("This homework changed in another window. Reload before saving."),
-            "This homework changed in another window. Reload before saving.",
+            json!("This homework changed on another device. Reload before saving."),
+            "This homework changed on another device. Reload before saving.",
         ),
         (
             409,
-            json!("This routine changed in another window. Reload before saving."),
-            "This routine changed in another window. Reload before saving.",
+            json!("This routine changed on another device. Reload before saving."),
+            "This routine changed on another device. Reload before saving.",
         ),
         (
             409,
@@ -919,9 +919,10 @@ fn bug_only_refusals_use_the_report_a_problem_fallback() {
         (422, json!("revision is required")),
         (422, json!("assignment id in the path and body must match")),
         (422, json!("routine id in the path and body must match")),
+        // The app's own sentence, never sent by the service: it is not a mapped reason.
         (
             422,
-            json!("assignment_id must name an assignment of this account"),
+            json!("Check the days and times in Study hours and Protected time."),
         ),
         (422, json!("a Monday week has one revision")),
         (
@@ -955,6 +956,29 @@ fn bug_only_refusals_use_the_report_a_problem_fallback() {
             "status {status} detail {detail}"
         );
     }
+}
+
+#[test]
+fn invalid_input_on_auth_routes_says_field_words_not_the_app_bug_line() {
+    let invalid = json!("Invalid input. Check field lengths, times and required values.");
+    let recovery = "That recovery code isn't the right length. Check it and try again.";
+    let username = "Use 3 to 32 letters, numbers or underscores, with no spaces.";
+    for (path, expected) in [
+        ("/api/auth/recover", recovery),
+        ("/api/auth/login", username),
+        ("/api/auth/register", username),
+    ] {
+        assert_eq!(
+            words::error_words_for(422, Some(&invalid), Some(path)),
+            (expected, false),
+            "{path}"
+        );
+    }
+    // Other routes still treat the same sentence as an app bug.
+    assert_eq!(
+        words::error_words_for(422, Some(&invalid), Some("/api/week")),
+        (APP_BUG_WORDS, true)
+    );
 }
 
 #[test]
