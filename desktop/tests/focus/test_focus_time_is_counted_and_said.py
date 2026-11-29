@@ -78,8 +78,13 @@ def test_finish_during_the_break_does_not_credit_the_homework_a_second_time(
     assert start(window, only)
     run_out(qapp, window)
     pump(qapp)
-    assert window.session.focus["phase"] == "break"
+    # A homework session waits at "ended" until the student asks for the break.
+    assert window.session.focus["phase"] == "ended"
     assert window.session.assignments["essay4"]["focus_minutes"] == 30
+    focus.takeBreak()
+    pump(qapp)
+    assert window.session.focus["phase"] == "break"
+    assert "You've done 30 min of" in focus.endQuestion
     focus.confirmEnd()
     settled(qapp, window)
     assert window.session.assignments["essay4"]["focus_minutes"] == 30
@@ -144,3 +149,54 @@ def test_a_running_session_shows_no_total_line(
     pump(qapp)
     assert str(qml(root, "focusTotal").property("text")) == ""
     assert qml(root, "focusDoneForNow").property("visible") is False
+
+
+def test_the_break_notice_is_shown_on_the_focus_screen_while_it_is_open(
+    qapp: QApplication, material_focus_window: NativeWindow
+) -> None:
+    window = material_focus_window
+    root, _focus = _open_focus(qapp, window)
+    with rules(window, timer_work_min=2, end_chime=False):
+        assert window.session.start_quick_focus() is True
+        run_out(qapp, window)
+        pump(qapp)
+        notice = qml(root, "focusNotice")
+        assert notice.property("visible") is True
+        assert str(notice.property("message")) == "Focus done, break started."
+        # The week's own snackbar is under the Focus screen, so only one of the two is on show.
+        assert qml(root, "materialSnackbar").property("visible") is False
+
+
+def test_the_week_keeps_its_own_snackbar_when_the_focus_screen_is_closed(
+    qapp: QApplication, material_focus_window: NativeWindow
+) -> None:
+    window = material_focus_window
+    root = show_material(qapp, window)
+    window._material_page.bridge.note("Saved")
+    pump(qapp)
+    assert qml(root, "materialSnackbar").property("visible") is True
+    assert qml(root, "focusNotice").property("visible") is False
+
+
+def test_the_ended_buttons_wrap_inside_the_screen_at_large_text(
+    qapp: QApplication, material_focus_window: NativeWindow
+) -> None:
+    window = material_focus_window
+    only = homework(qapp, window, "essay9", 1)[0]
+    root, _focus = _open_focus(qapp, window)
+    window._material_page.bridge._settings_bridge.setTextSize("larger")
+    pump(qapp)
+    assert start(window, only)
+    run_out(qapp, window)
+    pump(qapp)
+    actions = qml(root, "focusActions")
+    names = ("focusDoneForNow", "focusFinished", "focusTakeBreak")
+    buttons = [qml(root, name) for name in names]
+    assert all(button.property("visible") is True for button in buttons)
+    width = float(actions.property("width"))
+    # Every button lies inside the row, and the row stays inside the screen's column.
+    assert all(float(b.property("x")) + float(b.property("width")) <= width + 1 for b in buttons)
+    assert width <= float(qml(root, "materialFocus").property("width")) - 48 + 1
+    # Same order, left to right then down.
+    positions = [(float(b.property("y")), float(b.property("x"))) for b in buttons]
+    assert positions == sorted(positions)

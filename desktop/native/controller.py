@@ -3684,6 +3684,9 @@ class NativeSession(QObject):
         waiting, self._credits_waiting = self._credits_waiting, []
         for credit in waiting:
             self._credit_session(*credit)
+        # An ended homework session's screen totals the focused minutes: it reads them again now they are in.
+        if waiting:
+            self.focus_changed.emit()
 
     def _credit_session(self, state: dict, work_min: int, finished: bool = True) -> None:
         plan = credit_plan(

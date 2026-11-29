@@ -185,9 +185,23 @@ FocusScope {
             height: 24
         }
 
-        Row {
+        // Wraps onto a second line when the buttons do not fit (a narrow window, Large text) rather than
+        // running past the edge. The width is what the buttons need, up to the column's, so it stays centered.
+        Flow {
             id: actions
             objectName: "focusActions"
+            readonly property real natural: {
+                var total = 0
+                var shown = 0
+                for (var index = 0; index < children.length; index++) {
+                    if (children[index].visible) {
+                        total += children[index].width
+                        shown++
+                    }
+                }
+                return total + spacing * Math.max(0, shown - 1)
+            }
+            width: Math.min(parent.width, natural)
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 8
             function takeFocus() {
@@ -333,5 +347,29 @@ FocusScope {
     Connections {
         target: root.focusBridge
         function onEndRequested() { endDialog.open = true }
+    }
+
+    // The week's own snackbar sits under this screen, so a notice raised while it is open (a focus phase
+    // ending) is shown here instead. Main hides its copy while this screen is open.
+    Snackbar {
+        id: focusNoticeBar
+        objectName: "focusNotice"
+        maxWidth: Math.max(240, root.width - 48)
+        visible: root.shown && !!root.bridge && root.bridge.snackText !== ""
+        z: 3
+        message: root.bridge ? root.bridge.snackText : ""
+        actionText: root.bridge && root.bridge.snackAction === "UNDO" ? "Undo " + root.bridge.snackSeconds : (root.bridge ? root.bridge.snackAction : "")
+        accessActionText: root.bridge ? root.bridge.snackAction : ""
+        fraction: root.bridge ? root.bridge.snackFraction : 1
+        theme: root.theme
+        density: root.density
+        reduceMotion: root.reduceMotion
+        highContrast: root.highContrast
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        onActionClicked: if (root.bridge && root.bridge.snackAction !== "") root.bridge.snackActed()
+        onPauseRequested: if (root.bridge) root.bridge.pauseSnack()
+        onResumeRequested: if (root.bridge) root.bridge.resumeSnack()
     }
 }
