@@ -45,3 +45,9 @@ pub fn cutoff_note(cutoff: &str, on_study_step: bool) -> &'static str {
         ""
     }
 }
+
+/// Whether a saved cutoff is the student's own pick, which opens the Custom card. The default a new
+/// account is given is not one.
+pub fn cutoff_is_custom(saved: Option<&str>) -> bool {
+    saved.is_some_and(|text| !text.is_empty() && text != NEW_ACCOUNT_CUTOFF)
+}

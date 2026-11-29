@@ -29,12 +29,19 @@ fn setup_cutoff_note(cutoff: &str, on_study_step: bool) -> PyResult<&'static str
     guard(|| Ok(setup_defaults::cutoff_note(cutoff, on_study_step)))
 }
 
+#[pyfunction]
+#[pyo3(signature = (saved))]
+fn setup_cutoff_is_custom(saved: Option<&str>) -> PyResult<bool> {
+    guard(|| Ok(setup_defaults::cutoff_is_custom(saved)))
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::export!(
         module,
         setup_new_account_updates_json,
         setup_starting_cutoff,
         setup_cutoff_note,
+        setup_cutoff_is_custom,
     );
     Ok(())
 }

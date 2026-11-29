@@ -3,7 +3,7 @@
 //! "Any time, but stop at 10 PM."
 
 use flexweek_app::views::setup_defaults::{
-    CUTOFF_NOTE, cutoff_note, new_account_updates, starting_cutoff,
+    CUTOFF_NOTE, cutoff_is_custom, cutoff_note, new_account_updates, starting_cutoff,
 };
 use flexweek_service::plans::{Stopwatch, plan};
 use flexweek_service::preferences::{read_preferences, write_preferences};
@@ -144,4 +144,20 @@ fn without_the_default_the_same_homework_lands_after_ten_pm() {
     let rows = placed(&trace);
     assert_eq!(rows.len(), 1, "{trace}");
     assert!(minutes_of(&rows[0]["start"]) + 60 > 22 * 60, "{trace}");
+}
+
+/// "Run setup again" and a resumed first step read the saved cutoff: the default is not a choice, so it
+/// must not open the Custom card (audit J34 review, finding 1).
+#[test]
+fn the_saved_default_cutoff_is_not_a_custom_choice() {
+    assert!(!cutoff_is_custom(Some("22:00")));
+    assert!(!cutoff_is_custom(None));
+    assert!(!cutoff_is_custom(Some("")));
+}
+
+#[test]
+fn any_other_saved_cutoff_is_a_custom_choice() {
+    assert!(cutoff_is_custom(Some("21:00")));
+    assert!(cutoff_is_custom(Some("23:00")));
+    assert!(cutoff_is_custom(Some("22:15")));
 }
