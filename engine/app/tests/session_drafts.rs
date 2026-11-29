@@ -753,3 +753,116 @@ fn reading_the_week_again_ends_the_wait_to_reload_after_a_save() {
     let (_, effect) = desk.post();
     assert_eq!(desk.carry(&effect, &Value::Null)["reload_kept"], false);
 }
+
+#[test]
+fn an_undo_refused_for_a_deleted_homework_with_no_new_edit_rolls_back_and_reloads() {
+    let mut desk = Desk::signed_in("undo-refused-no-edit");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save_to_store("first");
+    let head = desk.view("last_step");
+    desk.undo();
+    desk.save("undo", false);
+    let (_, effect) = desk.post();
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["reload_words"], DELETED);
+    assert_eq!(desk.view("blocks")[0]["id"], "band");
+    assert_eq!(desk.view("blocks").as_array().unwrap().len(), 1);
+    assert_eq!(desk.view("last_step"), head);
+}
+
+#[test]
+fn an_edit_made_while_an_undo_was_in_flight_survives_its_refusal_for_a_deleted_homework() {
+    let mut desk = Desk::signed_in("undo-refused-edit-in-flight");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save_to_store("first");
+    let head = desk.view("last_step");
+    desk.undo();
+    desk.save("undo", false);
+    let (ticket, effect) = desk.post();
+    desk.edit(json!([club()]), json!([]), Value::Null);
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["words"], DELETED_WHILE_EDITING);
+    assert_eq!(failure["reload_words"], Value::Null);
+    desk.idle(ticket);
+    assert_eq!(desk.view("blocks"), json!([club()]));
+    assert_eq!(desk.view("dirty"), true);
+    // The step goes back, so Undo still has it once the week is saved and read again.
+    assert_eq!(desk.view("last_step"), head);
+    assert_eq!(desk.view("undo").as_array().unwrap().len(), 1);
+    assert_eq!(desk.view("redo").as_array().unwrap().len(), 0);
+
+    // Saving the kept edit pays the debt: the week is then read again.
+    desk.save("later", false);
+    let (ticket, effect) = desk.post();
+    let saved = desk.carry(&effect, &Value::Null);
+    assert_eq!(saved["action"], "saved");
+    assert_eq!(saved["reload_kept"], true);
+    desk.idle(ticket);
+}
+
+#[test]
+fn an_edit_made_while_a_redo_was_in_flight_survives_its_refusal_for_a_deleted_homework() {
+    let mut desk = Desk::signed_in("redo-refused-edit-in-flight");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save_to_store("first");
+    desk.undo();
+    desk.save_to_store("undo");
+    assert_eq!(desk.view("redo").as_array().unwrap().len(), 1);
+    let redo = desk.view("redo");
+
+    let answer = desk.send(json!({ "cmd": "drafts_travel", "redo": true }));
+    assert_eq!(answer["go"], true, "{answer}");
+    desk.edit(desk.view("blocks"), json!([]), Value::Null);
+    desk.save("redo", false);
+    let (ticket, effect) = desk.post();
+    desk.edit(json!([band(), club()]), json!([]), Value::Null);
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["words"], DELETED_WHILE_EDITING);
+    assert_eq!(failure["reload_words"], Value::Null);
+    desk.idle(ticket);
+    assert_eq!(desk.view("blocks"), json!([band(), club()]));
+    assert_eq!(desk.view("dirty"), true);
+    assert_eq!(desk.view("redo"), redo);
+    assert_eq!(desk.view("undo").as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_second_refusal_keeps_a_kept_edit_even_when_nothing_was_edited_since() {
+    let mut desk = Desk::signed_in("second-refusal-keeps-the-edit");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save("refused", false);
+    let (ticket, effect) = desk.post();
+    desk.edit(json!([band(), club()]), json!([]), Value::Null);
+    desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    desk.idle(ticket);
+
+    // Saved again with no new edit, refused again: the edit is still unsaved, so it stays.
+    desk.save("again", false);
+    let (ticket, effect) = desk.post();
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["words"], DELETED_WHILE_EDITING);
+    assert_eq!(failure["reload_words"], Value::Null);
+    desk.idle(ticket);
+    assert_eq!(desk.view("blocks"), json!([band(), club()]));
+    assert_eq!(desk.view("dirty"), true);
+
+    // A plan refused the same way keeps it too.
+    desk.send(json!({ "cmd": "begin", "planning": true }));
+    let answer = desk.send(
+        json!({ "cmd": "drafts_refusal_reload", "status": 422, "message": DELETED }),
+    );
+    assert_eq!(answer["reload"], false);
+    assert_eq!(answer["words"], DELETED_WHILE_EDITING);
+
+    // Reading the week again (the Reload action) ends the debt on purpose.
+    desk.send(json!({ "cmd": "drafts_reload" }));
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save("fresh", false);
+    let (_, effect) = desk.post();
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["reload_words"], DELETED);
+}
