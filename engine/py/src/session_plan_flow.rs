@@ -589,11 +589,6 @@ fn session_fail_words(planning: bool, status: i64, message: &str) -> PyResult<St
 }
 
 #[pyfunction]
-fn session_fail_reload(status: i64, message: &str) -> PyResult<Option<&'static str>> {
-    guard(|| Ok(plan_flow::fail_reload(status, message)))
-}
-
-#[pyfunction]
 fn session_touch_settle(payload: &str) -> PyResult<String> {
     guard(|| {
         let fields = object(payload, "touch")?;
@@ -713,7 +708,6 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module,
         session_stored_week_rows,
         session_fail_words,
-        session_fail_reload,
         session_touch_settle,
         session_plan_notes,
         session_delete_homework_guard,

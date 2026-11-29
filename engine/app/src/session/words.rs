@@ -32,6 +32,7 @@ pub const BACKUP_DAMAGED: &str =
     "This backup file is damaged and can't be imported. Nothing was changed.";
 pub const HOMEWORK_DELETED: &str =
     "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
+pub const HOMEWORK_DELETED_EDITED: &str = "This homework was deleted on another device. Save your changes, then FlexWeek will reload your week.";
 pub const RECOVERY_CODE_LENGTH: &str =
     "That recovery code isn't the right length. Check it and try again.";
 pub const HOMEWORK_LIMIT: &str =

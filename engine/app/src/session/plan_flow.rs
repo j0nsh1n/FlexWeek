@@ -11,7 +11,6 @@ use flexweek_engine::{EngineError, ErrorKind};
 use serde_json::{Map, Value, json};
 
 use super::unfinished::{self, ClockNow};
-use super::words;
 
 pub const UNREACHABLE_PLAN: &str = "Can't reach FlexWeek, so nothing was planned. Try again.";
 pub const DELETE_WAIT: &str = "Saving your last change… Try Delete again in a moment.";
@@ -205,6 +204,7 @@ impl PlanFlow {
             input.refollow,
             open,
             input.wrote_open,
+            input.reload_kept,
         ));
         Ok(steps)
     }
@@ -566,12 +566,6 @@ pub fn fail_words(planning: bool, status: i64, message: &str) -> String {
     }
 }
 
-/// The words to reload the open week with when a plan's request named a homework deleted on another
-/// device: the week on screen still holds blocks for it, so the window reads it again.
-pub fn fail_reload(status: i64, message: &str) -> Option<&'static str> {
-    (status == 422 && message == words::HOMEWORK_DELETED).then_some(words::HOMEWORK_DELETED)
-}
-
 // One argument per fact the window already holds. Folding them would only rename the same facts.
 #[allow(clippy::too_many_arguments)]
 pub fn touch_settle(
@@ -708,12 +702,17 @@ fn follow_up(
     refollow: bool,
     open: bool,
     wrote_open: bool,
+    reload_kept: bool,
 ) -> PendingStep {
     if let Some(week) = destination {
         return PendingStep::LoadDestination { week };
     }
     let next = if !open && wrote_open {
         PendingStep::ReloadOpen
+    } else if reload_kept {
+        PendingStep::ReloadKept {
+            then: vec![PendingStep::RunWaiting],
+        }
     } else {
         PendingStep::RunWaiting
     };

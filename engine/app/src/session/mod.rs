@@ -137,6 +137,7 @@ impl Session {
                     Value::Null => false,
                     planning => planning.as_bool().ok_or("planning is true or false")?,
                 };
+                self.drafts.begin_request();
                 Ok(json!({ "ticket": self.status.begin(planning) }))
             }
             Some("idle") => {

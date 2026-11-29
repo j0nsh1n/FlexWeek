@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use flexweek_app::session::plan_flow::{
     self, DeleteHomework, PendingStep, PlanFlow, PostPending, SolveCommitInput, SpreadNext,
-    SpreadPhase, fail_reload, fail_words, plan_notes, stored_week_rows, touch_settle,
+    SpreadPhase, fail_words, plan_notes, stored_week_rows, touch_settle,
 };
 use flexweek_app::session::unfinished::ClockNow;
 use flexweek_app::session::{Host, Session};
@@ -106,17 +106,6 @@ fn an_unreachable_plan_says_nothing_was_planned_and_any_other_failure_keeps_its_
     );
     assert_eq!(fail_words(true, 500, "no room"), "no room");
     assert_eq!(fail_words(false, 0, "offline"), "offline");
-}
-
-#[test]
-fn a_plan_naming_a_homework_deleted_elsewhere_reloads_the_week_with_those_words() {
-    let said =
-        "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
-    assert_eq!(fail_reload(422, said), Some(said));
-    // Only that refusal reloads: other refusals and the same words at another status do not.
-    assert_eq!(fail_reload(422, "no room"), None);
-    assert_eq!(fail_reload(409, said), None);
-    assert_eq!(fail_reload(0, ""), None);
 }
 
 #[test]

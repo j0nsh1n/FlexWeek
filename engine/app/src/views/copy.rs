@@ -249,7 +249,6 @@ pub const DOT_WORDS: &[(&str, &str)] = &[
 
 const SIGN_IN_NO_USERNAME: &str = "Type your username.";
 const SIGN_IN_NO_PASSWORD: &str = "Type your password.";
-const SIGN_IN_BAD_USERNAME: &str = "No FlexWeek username looks like that. Usernames are 3\u{2013}32 letters, numbers or underscores.";
 const SIGN_IN_SHORT_PASSWORD: &str =
     "Passwords have at least 12 characters. Try again, or choose Forgot password.";
 const SIGN_UP_NO_USERNAME: &str = "Choose a username.";
@@ -677,11 +676,7 @@ pub fn pair_problem(state: &str) -> String {
 }
 
 pub fn username_ok(name: &str) -> bool {
-    let count = name.chars().count();
-    (3..=32).contains(&count)
-        && name
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    flexweek_service::accounts::checked_username(name).is_ok()
 }
 
 pub fn sign_in_problem(name: &str, password: &str) -> EngineResult<String> {
@@ -692,7 +687,7 @@ pub fn sign_in_problem(name: &str, password: &str) -> EngineResult<String> {
         return Ok(SIGN_IN_NO_PASSWORD.to_string());
     }
     if !username_ok(name) {
-        return Ok(SIGN_IN_BAD_USERNAME.to_string());
+        return Ok(crate::session::words::USERNAME_ERROR.to_string());
     }
     if password.chars().count() < 12 {
         return Ok(SIGN_IN_SHORT_PASSWORD.to_string());

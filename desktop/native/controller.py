@@ -507,9 +507,11 @@ class NativeSession(QObject):
         planning = self.planning
         if self._idle(ticket):
             self._say(flexweek_engine.session_fail_words(planning, error.status, error.message))
-            reload_words = flexweek_engine.session_fail_reload(error.status, error.message)
-            if reload_words is not None:
-                self.load_week(self.week_start, discard=True, said=reload_words)
+            refusal = self._draft_command("refusal_reload", status=error.status, message=error.message)
+            if refusal["words"] is not None:
+                self._say(refusal["words"])
+            if refusal["reload"]:
+                self.load_week(self.week_start, discard=True, said=refusal["words"])
 
     def _drop_setup(self) -> None:
         """Unsent setup answers and queued preference saves belong to the account that gave them."""
@@ -1270,6 +1272,12 @@ class NativeSession(QObject):
                 return
             elif kind == "reload_open":
                 self.load_week(self.week_start, discard=True, said=self.message)
+                return
+            elif kind == "reload_kept":
+                self.load_week(self.week_start, said=self.message)
+                if self.busy:
+                    return
+                self._apply_saved_steps(step["then"], answer)
                 return
             elif kind == "run_waiting":
                 self._plan_waiting_for_load()
@@ -2065,6 +2073,7 @@ class NativeSession(QObject):
                             "refollow": self._refollow_week,
                             "wrote_open": self._wrote_open_weeks(answer["written"]),
                             "first_weekday": self.first_weekday,
+                            "reload_kept": answer["reload_kept"],
                         }
                     )
                 )

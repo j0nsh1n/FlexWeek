@@ -733,7 +733,8 @@ fn a_plan_refused_for_a_deleted_homework_keeps_an_edit_made_while_it_ran() {
 
     // Other refusals are none of this.
     for (status, message) in [(422, "no room"), (409, DELETED), (0, "")] {
-        let other = desk.send(json!({ "cmd": "drafts_refusal_reload", "status": status, "message": message }));
+        let other = desk
+            .send(json!({ "cmd": "drafts_refusal_reload", "status": status, "message": message }));
         assert_eq!(other["reload"], false);
         assert_eq!(other["words"], Value::Null);
     }
