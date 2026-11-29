@@ -679,7 +679,7 @@ fn the_words_for_each_failure_are_the_windows() {
         (
             422,
             json!([{ "loc": ["body", "title"] }]),
-            "Check the required fields, dates, times and lengths, then try again.",
+            "FlexWeek hit a problem and didn't save that. Try again, and if it keeps happening, use Report a problem in Settings > Computer.",
         ),
         (
             503,
@@ -796,4 +796,272 @@ fn an_inline_frame_answers_on_the_senders_thread_and_still_wakes() {
         *pooled.host.answered_on.lock().unwrap(),
         vec![std::thread::current().id()]
     );
+}
+
+const APP_BUG_WORDS: &str = "FlexWeek hit a problem and didn't save that. Try again, and if it keeps happening, use Report a problem in Settings > Computer.";
+
+#[test]
+fn mapped_refusal_reasons_say_plain_student_words() {
+    let cases: &[(u16, Value, &str)] = &[
+        (
+            422,
+            json!("New password must be different"),
+            "Your new password has to be different from your current one.",
+        ),
+        (
+            422,
+            json!("An account holds at most 50 routines"),
+            "You can have up to 50 routines. Delete one to add another.",
+        ),
+        (
+            422,
+            json!("completed assignments cannot be spread"),
+            "This homework is already done, so there's nothing to spread out.",
+        ),
+        (
+            422,
+            json!("Check the days and times in Study hours and Protected time."),
+            "Check the days and times of your study hours and protected time.",
+        ),
+        (
+            422,
+            json!([{ "loc": ["body", "work_windows"], "msg": "bad window" }]),
+            "Check the days and times of your study hours and protected time.",
+        ),
+        (
+            422,
+            json!([{ "loc": ["body", "protected_windows"], "msg": "bad window" }]),
+            "Check the days and times of your study hours and protected time.",
+        ),
+        (
+            422,
+            json!("An account holds at most 1000 assignments"),
+            "You can have up to 1,000 homework items. Delete one to add another.",
+        ),
+        (
+            422,
+            json!(
+                "FlexWeek keeps at most 200 weekly blocks (School, activities and weekly fixed times) in one account. Delete one before adding another."
+            ),
+            "FlexWeek keeps at most 200 weekly blocks (School, activities and weekly fixed times) in one account. Delete one before adding another.",
+        ),
+        (
+            422,
+            json!(
+                "That change leaves no days, so nothing changed. To remove it, choose Delete instead."
+            ),
+            "That change leaves no days, so nothing changed. To remove it, choose Delete instead.",
+        ),
+        (
+            422,
+            json!("Until can't be before the day this change starts."),
+            "Until can't be before the day this change starts.",
+        ),
+        (
+            409,
+            json!("This week changed in another window. Reload before saving."),
+            "This week changed in another window. Reload before saving.",
+        ),
+        (
+            409,
+            json!("This homework changed in another window. Reload before saving."),
+            "This homework changed in another window. Reload before saving.",
+        ),
+        (
+            409,
+            json!("This routine changed in another window. Reload before saving."),
+            "This routine changed in another window. Reload before saving.",
+        ),
+        (
+            409,
+            json!("This preview is out of date. Preview the saved copy again before restoring."),
+            "This preview is out of date. Preview the saved copy again before restoring.",
+        ),
+        (
+            409,
+            json!("This preview is out of date. Preview the file again before importing."),
+            "This preview is out of date. Preview the file again before importing.",
+        ),
+        (
+            413,
+            json!("This account is larger than the 256 KiB transfer limit."),
+            "This account is larger than the 256 KiB transfer limit.",
+        ),
+    ];
+    for (status, detail, expected) in cases {
+        assert_eq!(
+            words::error_words(*status, Some(detail)),
+            *expected,
+            "status {status} detail {detail}"
+        );
+    }
+}
+
+#[test]
+fn bug_only_refusals_use_the_report_a_problem_fallback() {
+    let cases: &[(u16, Value)] = &[
+        (
+            422,
+            json!("Invalid input. Check field lengths, times and required values."),
+        ),
+        (
+            422,
+            json!(
+                "week_start must be a Monday from 2000-01-03 through 2099-12-28, or 1999-12-27"
+            ),
+        ),
+        (
+            422,
+            json!("date must be YYYY-MM-DD between 2000-01-01 and 2099-12-31"),
+        ),
+        (
+            422,
+            json!("month must be YYYY-MM between 2000-01 and 2099-12"),
+        ),
+        (422, json!("revision is required")),
+        (422, json!("assignment id in the path and body must match")),
+        (422, json!("routine id in the path and body must match")),
+        (
+            422,
+            json!("assignment_id must name an assignment of this account"),
+        ),
+        (422, json!("a Monday week has one revision")),
+        (
+            422,
+            json!(r#"Two blocks in this week share the id "blk-1". Each block needs its own id."#),
+        ),
+        (
+            422,
+            json!(
+                "A change to a repeating block names School, a Setup activity or a weekly fixed time, a from_date written YYYY-MM-DD, and only title, category, start, duration_min and until to set"
+            ),
+        ),
+        (
+            422,
+            json!("A new repeating block needs a title, a start, a length and at least one day"),
+        ),
+        (
+            422,
+            json!([{ "loc": ["body", "title"], "msg": "title required" }]),
+        ),
+        (
+            409,
+            json!("This operation was already used with different data."),
+        ),
+        (400, json!("unexpected bad request")),
+    ];
+    for (status, detail) in cases {
+        assert_eq!(
+            words::error_words(*status, Some(detail)),
+            APP_BUG_WORDS,
+            "status {status} detail {detail}"
+        );
+    }
+}
+
+#[test]
+fn no_raw_service_detail_ever_reaches_the_words() {
+    let sentinel = "RAW_INTERNAL_DETAIL_SENTINEL_7f3a";
+    let payloads = [
+        json!(sentinel),
+        json!({ "reason": sentinel }),
+        json!([{ "loc": ["body", "unknown_field"], "msg": sentinel, "input": sentinel }]),
+        json!([{ "loc": ["body", "password"], "msg": sentinel, "input": sentinel }]),
+        json!([{ "loc": ["body", "username"], "msg": sentinel, "input": sentinel }]),
+        json!([{ "loc": ["body", "work_windows"], "msg": sentinel, "input": sentinel }]),
+    ];
+    for status in [0_u16, 400, 401, 403, 404, 409, 413, 422, 429, 500, 503] {
+        for detail in &payloads {
+            let said = words::error_words(status, Some(detail));
+            assert!(
+                !said.contains(sentinel),
+                "raw detail leaked for status {status} detail {detail}: {said}"
+            );
+        }
+    }
+}
+
+fn expect_failed(
+    frame: &mut Frame,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+    expected: &str,
+) {
+    let number = frame.request(method, path, body.as_ref()).unwrap();
+    match frame.take_event() {
+        Some(Event::Answered {
+            number: answered,
+            outcome: Outcome::Failed { message, .. },
+        }) if answered == number => assert_eq!(message, expected, "{method} {path}"),
+        other => panic!("expected Failed for {method} {path}, got {other:?}"),
+    }
+}
+
+#[test]
+fn frame_turns_live_service_refusals_into_plain_words() {
+    let mut rig = rig("frame-live-refusals", false);
+    rig.frame.answer_inline();
+    rig.sign_up("ana");
+
+    expect_failed(
+        &mut rig.frame,
+        "POST",
+        "/api/auth/password",
+        Some(json!({ "current_password": PASSWORD, "new_password": PASSWORD })),
+        "Your new password has to be different from your current one.",
+    );
+    expect_failed(
+        &mut rig.frame,
+        "POST",
+        "/api/account-import/preview",
+        Some(json!({ "snapshot": { "format": 3, "weeks": "broken" } })),
+        "This backup file is damaged and can't be imported. Nothing was changed.",
+    );
+    expect_failed(
+        &mut rig.frame,
+        "POST",
+        "/api/account-import",
+        Some(json!({ "snapshot": { "format": 3, "weeks": "broken" }, "state_token": "tok", "operation_id": "op-1" })),
+        "This backup file is damaged and can't be imported. Nothing was changed.",
+    );
+    expect_failed(
+        &mut rig.frame,
+        "PUT",
+        "/api/preferences",
+        Some(json!({ "work_windows": [{ "days": [99], "start": "16:00", "end": "18:00" }] })),
+        "Check the days and times of your study hours and protected time.",
+    );
+
+    // Save a completed homework, then ask to spread it out.
+    let saved = rig
+        .frame
+        .request(
+            "PUT",
+            "/api/assignments/hw-done",
+            Some(&json!({
+                "id": "hw-done",
+                "title": "Essay",
+                "due": "2026-10-18T17:00",
+                "estimate_min": 60,
+                "category": "hw",
+                "completed": true,
+                "revision": 0,
+            })),
+        )
+        .unwrap();
+    assert!(matches!(
+        rig.frame.take_event(),
+        Some(Event::Answered { number, outcome: Outcome::Ok { .. } }) if number == saved
+    ));
+    expect_failed(
+        &mut rig.frame,
+        "POST",
+        "/api/assignments/hw-done/spread",
+        Some(json!({ "session_min": 30, "from_date": "2026-10-12" })),
+        "This homework is already done, so there's nothing to spread out.",
+    );
+
+    // A shape the screens never send gets the bug-only fallback, never the raw detail.
+    expect_failed(&mut rig.frame, "GET", "/api/day?date=not-a-date", None, APP_BUG_WORDS);
 }
