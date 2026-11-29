@@ -143,13 +143,17 @@ def test_plan_into_this_week_counts_as_asked_only_once_it_ran(qapp, window, monk
     planned: list[dict] = []
     monkeypatch.setattr(window.session, "solve", lambda **kwargs: planned.append(kwargs))
     window.session.plan_asked_week = None
+    # Every sentence the session says, in order: a real save finishing in the background may say "Saved."
+    # afterwards, so the last message alone can't show what Plan said.
+    said: list[str] = []
+    window.session.status.connect(said.append)
     # A save is still running: Plan into this week is turned away and says so.
     window.session.pending_save = {"weeks": [], "assignments": [], "operation_id": "still-saving"}
     window._plan_with_left_over()
     click(window, find(root, "prompt_card_plan"))
     click(window, find(root, "prompt_confirm"))
     assert planned == []
-    assert window.session.message == "Saving your last change\u2026 Try Plan again in a moment."
+    assert "Saving your last change\u2026 Try Plan again in a moment." in said
     assert window.session.plan_asked_week is None
     # The save is over; Plan asks again, and this time the answer runs and counts.
     window.session.pending_save = None
