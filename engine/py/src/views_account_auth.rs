@@ -269,6 +269,14 @@ impl AccountAuthViewHandle {
         guard(|| Ok(self.locked()?.show_app().then_some(true)))
     }
 
+    fn owns_status(&self) -> PyResult<bool> {
+        guard(|| Ok(self.locked()?.owns_status()))
+    }
+
+    fn clear_feedback(&self) -> PyResult<Option<bool>> {
+        guard(|| Ok(self.locked()?.clear_feedback().then_some(true)))
+    }
+
     fn pose_edited(&self, ask_json: &str, has_done: bool) -> PyResult<()> {
         guard(|| {
             let ask = parse_object(ask_json, "ask")?;
