@@ -351,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         window.tell_save_problem,
         save_words=words["save_failed"],
         general_words=words["unexpected_problem"],
+        on_ui=window.run_on_ui,
     )
     with errors.event_loop():
         status = app.exec()

@@ -22,6 +22,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     QUrl,
+    Signal,
 )
 from PySide6.QtGui import (
     QCloseEvent,
@@ -136,6 +137,8 @@ class NativeWindow(QObject):
     object owns it, answers for it (show, hide, close, size) and keeps what the app does around it.
     The draw-error page is a separate small window until it gets its own page."""
 
+    ui_work = Signal(object)
+
     def __init__(
         self,
         database: str | Path,
@@ -153,6 +156,7 @@ class NativeWindow(QObject):
             # quits (quit_app, a real close), never Qt's "last window closed".
             application.setQuitOnLastWindowClosed(False)
         # Where the window is, until the Material window exists to hold it.
+        self.ui_work.connect(self._run_ui_work, Qt.ConnectionType.QueuedConnection)
         self._title = "FlexWeek"
         self._size = QSize(*WINDOW_SIZE)
         self._min_width = WINDOW_MIN_WIDTH
@@ -1117,6 +1121,13 @@ class NativeWindow(QObject):
         if page is None or not self._material_owns():
             return None
         return page.bridge
+
+    def run_on_ui(self, run) -> None:
+        """Runs `run` on the UI thread, from any thread: the way an error raised on a worker is told."""
+        self.ui_work.emit(run)
+
+    def _run_ui_work(self, run) -> None:
+        run()
 
     def tell_problem(self, words: str) -> None:
         """An error nobody expected, said on the snackbar of the screen in front of the student."""
