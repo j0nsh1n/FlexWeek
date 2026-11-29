@@ -171,6 +171,8 @@ Item {
             color: pal.surfaceContainer
             border.width: root.highContrast ? 1.5 : 0
             border.color: pal.outline
+            // Takes presses on the popup's padding so nothing underneath reacts.
+            TapHandler { gesturePolicy: TapHandler.WithinBounds }
         }
         onOpened: root.centreChosen()
         onClosed: root.forceActiveFocus()
@@ -212,11 +214,15 @@ Item {
                     font.weight: row.chosen ? 500 : 400
                 }
                 HoverHandler { id: hoverRow }
-                TapHandler { onTapped: root.choose(index) }
+                // Takes the press, so the click that picks a row never reaches what is under the list.
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: root.choose(index)
+                }
             }
-            Keys.onReturnPressed: root.choose(currentIndex)
-            Keys.onEnterPressed: root.choose(currentIndex)
-            Keys.onSpacePressed: root.choose(currentIndex)
+            Keys.onReturnPressed: (event) => { root.choose(currentIndex); event.accepted = true }
+            Keys.onEnterPressed: (event) => { root.choose(currentIndex); event.accepted = true }
+            Keys.onSpacePressed: (event) => { root.choose(currentIndex); event.accepted = true }
         }
     }
 }

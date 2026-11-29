@@ -38,7 +38,11 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        TapHandler { onTapped: root.closeRequested() }
+        // Takes the press, so a click outside the menu only closes it.
+        TapHandler {
+            gesturePolicy: TapHandler.WithinBounds
+            onTapped: root.closeRequested()
+        }
     }
     Rectangle {
         id: card
@@ -51,6 +55,8 @@ FocusScope {
         color: pal.surfaceContainer
         border.width: root.highContrast ? 1.5 : 0
         border.color: pal.outlineVariant
+        // Takes presses on headings, disabled rows and padding so nothing underneath reacts.
+        TapHandler { gesturePolicy: TapHandler.WithinBounds }
         // A soft shadow, drawn as a darker rectangle under the card.
         Rectangle {
             z: -1
@@ -132,8 +138,10 @@ FocusScope {
                         ringRadius: 8
                     }
                     HoverHandler { id: hover }
+                    // Takes the press, so the click that picks a row never reaches what is under the menu.
                     TapHandler {
                         enabled: !row.head && modelData.enabled
+                        gesturePolicy: TapHandler.WithinBounds
                         onTapped: root.sheets.moreAction(modelData.id)
                     }
                 }
