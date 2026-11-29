@@ -905,6 +905,10 @@ class AccountBridge(QObject):
     def statusLine(self) -> str:  # noqa: N802 — QML name
         return self._auth.status_line()
 
+    @Property(bool, notify=changed)
+    def statusIsError(self) -> bool:  # noqa: N802 — QML name
+        return self._auth.status_is_error()
+
     @Property(QObject, constant=True)
     def activitiesModel(self) -> QObject:  # noqa: N802 — QML name
         return self._tables["activitiesModel"]

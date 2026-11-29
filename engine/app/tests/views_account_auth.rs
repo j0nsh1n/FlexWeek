@@ -643,3 +643,53 @@ fn clear_feedback_drops_status_and_field_errors_and_reports_change() {
     assert_eq!(state.recovery_problem_text(), "");
     assert!(!state.clear_feedback());
 }
+
+#[test]
+fn every_form_starts_with_keep_me_signed_in_ticked() {
+    // J42: the choice made on one form does not leave the next form unticked.
+    for form in ["sign-in", "sign-in cleared", "create", "reset"] {
+        let mut state = AuthState::new(false, false, true);
+        assert!(
+            state.keep_signed_in(),
+            "{form}: the first launch starts ticked"
+        );
+        state.set_keep_signed_in(false);
+        match form {
+            "sign-in" => state.show_sign_in(false),
+            "sign-in cleared" => state.show_sign_in(true),
+            "create" => state.show_create(),
+            _ => state.show_reset(),
+        }
+        assert!(state.keep_signed_in(), "{form} starts ticked");
+    }
+}
+
+#[test]
+fn only_a_problem_in_the_status_line_counts_as_an_error() {
+    let mut state = AuthState::new(false, false, true);
+    assert!(!state.status_is_error(), "an empty line is not an error");
+
+    state.on_status("Signing in\u{2026}");
+    assert!(!state.status_is_error(), "progress is not an error");
+
+    state.on_status("Signed out.");
+    assert!(!state.status_is_error(), "Signed out. is a notice");
+
+    state.on_status(SESSION_ENDED);
+    assert!(!state.status_is_error(), "an ended session is a notice");
+
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        !state.status_is_error(),
+        "asking to sign in again is a notice"
+    );
+
+    state.show_problem("Could not reach the server.");
+    assert!(
+        state.status_is_error(),
+        "an unclassified failure is an error"
+    );
+
+    state.on_status("");
+    assert!(!state.status_is_error());
+}

@@ -263,6 +263,9 @@ pub struct AuthState {
     has_edited_done: bool,
 }
 
+/// What a sign-out says (session::account says it too); a notice on the sign-in card, not an error.
+const SIGNED_OUT: &str = "Signed out.";
+
 impl AuthState {
     pub fn new(has_account: bool, has_kept_token: bool, keep_signed_in: bool) -> Self {
         Self {
@@ -304,6 +307,8 @@ impl AuthState {
     }
 
     pub fn show_sign_in(&mut self, clear: bool) {
+        // Each form starts ticked, whatever was chosen on the one before it.
+        self.keep_signed_in = true;
         if clear {
             self.username.clear();
             self.password.clear();
@@ -317,6 +322,8 @@ impl AuthState {
     }
 
     pub fn show_create(&mut self) {
+        // Each form starts ticked, whatever was chosen on the one before it.
+        self.keep_signed_in = true;
         self.phase = AuthPhase::Create;
         self.clear_problems();
         self.status.clear();
@@ -324,6 +331,8 @@ impl AuthState {
     }
 
     pub fn show_reset(&mut self) {
+        // Each form starts ticked, whatever was chosen on the one before it.
+        self.keep_signed_in = true;
         self.phase = AuthPhase::Reset;
         self.clear_problems();
         self.status.clear();
@@ -592,6 +601,15 @@ impl AuthState {
 
     pub fn new_password_problem(&self) -> &str {
         &self.problems.new_password
+    }
+
+    /// True when the status line holds a problem, so it shows in the error colour and is announced as an alert.
+    pub fn status_is_error(&self) -> bool {
+        !self.status.is_empty()
+            && !self.status.ends_with('\u{2026}')
+            && self.status != SIGNED_OUT
+            && self.status != SESSION_ENDED
+            && self.status != SIGN_IN_AGAIN
     }
 
     pub fn status_line(&self) -> &str {
