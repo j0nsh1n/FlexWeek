@@ -739,7 +739,7 @@ fn settings_this_week_line(
     blocks_json: &str,
     repeats_json: &str,
     saved_prefs_json: &str,
-    week_start: &str,
+    week_start: Option<&str>,
 ) -> PyResult<String> {
     guard(|| {
         let blocks = parse_array_or_null(blocks_json, "blocks")?;
@@ -749,7 +749,7 @@ fn settings_this_week_line(
             &blocks,
             &repeats,
             &saved_prefs,
-            week_start,
+            week_start.unwrap_or(""),
         ))
     })
 }
