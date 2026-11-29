@@ -502,23 +502,37 @@ fn test_left_over_requires_a_session_in_an_earlier_saved_week() {
 }
 
 #[test]
-fn test_overdue_minutes_add_allocated_and_unallocated_work() {
-    let assignment = with(
-        essay(),
-        json!({"estimate_min": 120, "unplanned_min": 60, "due": "2026-10-16"}),
-    );
+fn test_overdue_minutes_are_the_ones_that_have_no_slot() {
+    // J36: time already placed is not left over. A 2 h essay with a 1 h session at 15:00 has 60 minutes
+    // with no slot; with a second session waiting for a time, those 60 minutes have none either; with
+    // both sessions placed, nothing is left.
     let placed = json!({"id": "session", "assignment_id": "essay", "duration_min": 60, "start": "15:00", "days": [2]});
-    for (blocks, committed) in [
-        (json!([placed.clone()]), json!([])),
+    let waiting = json!({"id": "rest", "assignment_id": "essay", "duration_min": 60, "days": [2]});
+    let placed_too = json!({"id": "rest", "assignment_id": "essay", "duration_min": 60, "start": "17:00", "days": [2]});
+    let one_session_saved = json!([{"assignment_id": "essay", "duration_min": 60}]);
+    let both_saved = json!([
+        {"assignment_id": "essay", "duration_min": 60},
+        {"assignment_id": "essay", "duration_min": 60}
+    ]);
+    for (blocks, committed, planned_min, expected) in [
         (
             json!([placed.clone()]),
-            json!([{"assignment_id": "essay", "duration_min": 60}]),
+            one_session_saved.clone(),
+            60,
+            Some(60),
         ),
         (
-            json!([placed.clone(), {"id": "rest", "assignment_id": "essay", "duration_min": 60.0}]),
-            json!([{"assignment_id": "essay", "duration_min": 60}]),
+            json!([placed.clone(), waiting]),
+            both_saved.clone(),
+            120,
+            Some(60),
         ),
+        (json!([placed.clone(), placed_too]), both_saved, 120, None),
     ] {
+        let assignment = with(
+            essay(),
+            json!({"estimate_min": 120, "planned_min": planned_min, "unplanned_min": 120 - planned_min, "due": "2026-10-16"}),
+        );
         let items = clipboard::left_over_items(
             &json!({"essay": assignment}),
             &json!([]),
@@ -528,8 +542,16 @@ fn test_overdue_minutes_add_allocated_and_unallocated_work() {
             &committed,
         )
         .unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0]["remaining_min"], 120);
+        match expected {
+            Some(minutes) => {
+                assert_eq!(items.len(), 1);
+                assert_eq!(items[0]["remaining_min"], minutes);
+            }
+            None => assert!(
+                items.is_empty(),
+                "a placed homework is not overdue: {items:?}"
+            ),
+        }
     }
 }
 
@@ -1643,10 +1665,11 @@ fn test_the_rest_session_is_the_one_place_that_rounds_down() {
 #[test]
 fn test_overdue_homework_with_minutes_left_under_a_quarter_hour_is_listed() {
     // 30 min estimate and a 25 min timer: 5 min left. 45 and 25: 20 left, not 15.
+    // The server's unplanned count is what no session holds: here all that focus time did not do.
     for (estimate, expected) in [(30, 5), (45, 20)] {
         let assignment = with(
             essay(),
-            json!({"estimate_min": estimate, "focus_minutes": 25, "unplanned_min": 0, "due": "2026-10-16"}),
+            json!({"estimate_min": estimate, "focus_minutes": 25, "unplanned_min": expected, "due": "2026-10-16"}),
         );
         let items = clipboard::left_over_items(
             &json!({"essay": assignment}),

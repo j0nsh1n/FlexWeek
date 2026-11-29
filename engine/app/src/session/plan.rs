@@ -55,6 +55,8 @@ pub struct PlanInput<'a> {
     pub earliest_first: bool,
     pub prepared_weeks: Option<&'a Map<String, Value>>,
     pub overdue: Option<&'a [String]>,
+    /// `only` names work to place first; the rest of the week is planned as an ordinary Plan does.
+    pub with_rest: bool,
 }
 
 /// What `prepare_plan` decides to do before talking to `/api/solve`.
@@ -492,7 +494,11 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
         });
     }
 
-    if input.prepared_weeks.is_none() && input.only.is_none() {
+    // An ordinary Plan (and the rest of one that starts with named work) reads earlier weeks and gives
+    // every homework without a session its own; a plan of named work alone leaves both to Plan.
+    let whole_week = input.only.is_none() || input.with_rest;
+
+    if input.prepared_weeks.is_none() && whole_week {
         let earlier: Vec<String> = input
             .saved_weeks
             .iter()
@@ -518,7 +524,7 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
         }
     }
 
-    let (planning_blocks, prior_updates) = if input.only.is_none() {
+    let (planning_blocks, prior_updates) = if whole_week {
         let moved = planning::move_earlier_homework(
             input.blocks,
             &prior_input,
@@ -561,7 +567,7 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
     .map_err(|error| error.message)?
     .map(|(day, minute)| json!([day, minute]));
 
-    let open_blocks = if input.only.is_some() {
+    let open_blocks = if !whole_week {
         planning_blocks
     } else {
         planning::open_rest_sessions_at(
@@ -577,9 +583,31 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
 
     let assignments_val = Value::Object(input.assignments.clone());
     let not_before_val = start.map(|(day, minute)| json!([day, minute]));
-    let only_val = input
+    let mut only_val = input
         .only
         .map(|ids| Value::Array(ids.iter().map(|id| json!(id)).collect()));
+    if input.with_rest && only_val.is_some() {
+        // What an ordinary Plan would pick up, added to the named work.
+        let (_, rest) = planning::solve_request_at(
+            &Value::Array(open_blocks.clone()),
+            &assignments_val,
+            input.week_start,
+            input.everything,
+            None,
+            not_before_val.as_ref(),
+            false,
+            now_point.as_ref(),
+            input.assignments_basis,
+        )
+        .map_err(|error| error.message)?;
+        if let Some(Value::Array(named)) = only_val.as_mut() {
+            for id in rest {
+                if !named.contains(&id) {
+                    named.push(id);
+                }
+            }
+        }
+    }
 
     let (mut payload, raw_targets) = planning::solve_request_at(
         &Value::Array(open_blocks.clone()),

@@ -4,8 +4,7 @@ use chrono::Datelike;
 use serde_json::{Map, Value, json};
 
 use crate::desk::planning::{
-    available_homework_minutes, done_time_minutes, floor_slot, occurrence_days,
-    time_still_needed_parts,
+    available_homework_minutes, floor_slot, occurrence_days, time_still_needed_parts,
 };
 use crate::desk::pyops::{
     Cmp, PyDict, compare, contains, eq, get, hashable, in_set, iterate, or_default, order, py_dict,
@@ -655,32 +654,24 @@ pub fn left_over_items_at(
             continue;
         }
         let id = subscript(assignment, "id")?;
-        let remaining = if overdue {
-            // Placed unfinished minutes are still left to do, so only done time (focus time or sessions
-            // ticked done, whichever is more) comes off: the estimate itself, not `unplanned_min`, which can hide them.
-            let estimate = whole(&or_default(get(assignment, "estimate_min")?, json!(0)))?;
-            let done = done_time_minutes(assignment, id, blocks, committed_blocks)?;
-            (estimate - done).max(0)
-        } else {
-            // Time already placed this week or later is not left over: the line lists only the minutes
-            // that still have no time, by the same count as "needs a time" (focus time and sessions
-            // ticked done in every week already come off there).
-            let one: Map<String, Value> = Map::from_iter([(py_str(id), assignment.clone())]);
-            // A block with no length holds no time, and the count would refuse it.
-            let with_length = |week: &Value| -> EngineResult<Vec<Value>> {
-                Ok(iterate(week)?
-                    .into_iter()
-                    .filter(|block| block.get("duration_min").is_some())
-                    .collect())
-            };
-            let open_week = with_length(blocks)?;
-            let saved_week = with_length(committed_blocks)?;
-            let parts = time_still_needed_parts(&one, &open_week, today_week, &saved_week)?;
-            parts
-                .first()
-                .and_then(|part| part["minutes"].as_i64())
-                .unwrap_or(0)
+        // Time already placed is not left over, overdue or not: the line lists only the minutes that still
+        // have no time, by the same count as "needs a time" (focus time and sessions ticked done in every
+        // week already come off there).
+        let one: Map<String, Value> = Map::from_iter([(py_str(id), assignment.clone())]);
+        // A block with no length holds no time, and the count would refuse it.
+        let with_length = |week: &Value| -> EngineResult<Vec<Value>> {
+            Ok(iterate(week)?
+                .into_iter()
+                .filter(|block| block.get("duration_min").is_some())
+                .collect())
         };
+        let open_week = with_length(blocks)?;
+        let saved_week = with_length(committed_blocks)?;
+        let parts = time_still_needed_parts(&one, &open_week, today_week, &saved_week)?;
+        let remaining = parts
+            .first()
+            .and_then(|part| part["minutes"].as_i64())
+            .unwrap_or(0);
         if remaining == 0 {
             continue;
         }

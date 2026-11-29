@@ -878,7 +878,97 @@ pub fn plan_unfinished(
     })
 }
 
-/// Plan into this week does not start while busy, in a conflict, or while a save is still waiting.
-pub fn plan_left_skipped(busy: bool, conflict: bool, pending_save: bool) -> bool {
-    busy || conflict || pending_save
+pub const NOT_NOW_WORDS: &str = "Nothing planned. Your homework is still in the side panel.";
+
+const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
+const WEEK_CONFLICT: &str =
+    "This week changed in another window. Choose More > Reload this week, then try again.";
+const PLANNING_BUSY: &str = "Already planning\u{2026}";
+
+/// What Plan does about overdue and left-over homework before it plans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BeforePlanning {
+    /// Plan straight on.
+    Go,
+    /// Ask "Before planning" first; `body` names what is waiting.
+    Ask { body: String },
+}
+
+impl BeforePlanning {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Go => json!({ "kind": "go" }),
+            Self::Ask { body } => json!({
+                "kind": "ask",
+                "body": body,
+                "not_now_words": NOT_NOW_WORDS,
+            }),
+        }
+    }
+}
+
+/// Plan asks about overdue and left-over homework at most once a week: once the shown week has been
+/// answered (any answer, or dismissed), Plan goes straight on. `items` is the unfinished list.
+pub fn before_planning(
+    items: &[Value],
+    week_start: &str,
+    asked_week: Option<&str>,
+) -> BeforePlanning {
+    if items.is_empty() || asked_week == Some(week_start) {
+        return BeforePlanning::Go;
+    }
+    let overdue = items
+        .iter()
+        .filter(|item| item.get("left_over_state").and_then(Value::as_str) == Some("overdue"))
+        .count();
+    let carried = items.len() - overdue;
+    let mut parts = Vec::new();
+    if overdue > 0 {
+        parts.push(format!("{overdue} overdue"));
+    }
+    if carried > 0 {
+        parts.push(format!("{carried} left from last week"));
+    }
+    BeforePlanning::Ask {
+        body: parts.join(", "),
+    }
+}
+
+/// Whether "Plan into this week" may start now, and what to say when it may not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanLeftGate {
+    Go,
+    /// Not now, and the student is told why.
+    Say(String),
+    /// Not now, and the window is busy with something that already says so.
+    Skip,
+}
+
+impl PlanLeftGate {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Go => json!({ "kind": "go" }),
+            Self::Say(words) => json!({ "kind": "say", "say": words }),
+            Self::Skip => json!({ "kind": "skip" }),
+        }
+    }
+}
+
+pub fn plan_left_gate(
+    busy: bool,
+    planning: bool,
+    conflict: bool,
+    pending_save: bool,
+) -> PlanLeftGate {
+    if planning {
+        PlanLeftGate::Say(PLANNING_BUSY.to_string())
+    } else if conflict {
+        PlanLeftGate::Say(WEEK_CONFLICT.to_string())
+    } else if pending_save {
+        PlanLeftGate::Say(SAVING_WAIT.to_string())
+    } else if busy {
+        PlanLeftGate::Skip
+    } else {
+        PlanLeftGate::Go
+    }
 }
