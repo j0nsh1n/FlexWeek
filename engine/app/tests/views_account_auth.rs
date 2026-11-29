@@ -590,7 +590,10 @@ fn submitting_a_valid_retry_clears_signed_out_and_prior_field_errors() {
     assert_eq!(state.status_line(), "Signed out.");
     state.set_username("alice".into());
     state.set_password("a-long-test-password".into());
-    assert!(matches!(state.submit().unwrap(), SubmitAction::Login { .. }));
+    assert!(matches!(
+        state.submit().unwrap(),
+        SubmitAction::Login { .. }
+    ));
     assert_eq!(state.status_line(), "");
     assert_eq!(state.password_problem(), "");
 
@@ -609,4 +612,34 @@ fn submitting_a_valid_retry_clears_signed_out_and_prior_field_errors() {
     ));
     assert_eq!(reset.recovery_problem_text(), "");
     assert_eq!(reset.status_line(), "");
+}
+
+#[test]
+fn owns_status_covers_every_non_app_phase_and_releases_in_app() {
+    for phase in ["opening", "sign-in", "create", "reset", "recovery", "setup"] {
+        let mut state = AuthState::new(false, false, true);
+        state.set_phase(phase).unwrap();
+        assert!(state.owns_status(), "{phase} should own session status");
+    }
+    let app = AuthState::new(true, false, true);
+    assert!(!app.owns_status());
+}
+
+#[test]
+fn clear_feedback_drops_status_and_field_errors_and_reports_change() {
+    let mut state = AuthState::new(false, false, true);
+    assert!(!state.clear_feedback());
+
+    state.on_status("Signed out.");
+    assert_eq!(state.status_line(), "Signed out.");
+    assert!(state.clear_feedback());
+    assert_eq!(state.status_line(), "");
+    assert!(!state.clear_feedback());
+
+    state.show_reset();
+    state.on_status(WRONG_RECOVERY_CODE);
+    assert_eq!(state.recovery_problem_text(), WRONG_RECOVERY_CODE);
+    assert!(state.clear_feedback());
+    assert_eq!(state.recovery_problem_text(), "");
+    assert!(!state.clear_feedback());
 }

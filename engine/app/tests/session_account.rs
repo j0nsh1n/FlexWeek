@@ -22,8 +22,8 @@ struct TestHost {
     draws: AtomicU64,
     /// While set, each request's work waits here for one opening.
     gate: Mutex<Option<Receiver<()>>>,
-    /// If set, only the next request waits on this receiver so a second request can finish first.
-    next_gate: Mutex<Option<Receiver<()>>>,
+    /// If set, only the next request signals entry then waits on the receiver so tests control ordering.
+    next_gate: Mutex<Option<(std::sync::mpsc::Sender<()>, Receiver<()>)>>,
 }
 
 impl Host for TestHost {
@@ -38,7 +38,8 @@ impl Host for TestHost {
     }
     fn entropy(&self) -> Box<dyn Entropy + Send> {
         let single = self.next_gate.lock().unwrap().take();
-        if let Some(gate) = single {
+        if let Some((entered, gate)) = single {
+            let _ = entered.send(());
             let _ = gate.recv();
         }
         if let Some(gate) = self.gate.lock().unwrap().as_ref() {
@@ -92,11 +93,13 @@ impl Rig {
         open
     }
 
-    /// Holds only the next request's work until the returned sender fires, so a newer attempt can finish first.
-    fn hold_next_request(&self) -> std::sync::mpsc::Sender<()> {
+    /// Holds only the next request once it enters the worker, returning `(entered, release)` so tests can
+    /// force deterministic arrival order across concurrent attempts.
+    fn hold_next_request(&self) -> (Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (entered_tx, entered_rx) = channel();
         let (open, gate) = channel();
-        *self.host.next_gate.lock().unwrap() = Some(gate);
-        open
+        *self.host.next_gate.lock().unwrap() = Some((entered_tx, gate));
+        (entered_rx, open)
     }
 
     fn timed_out(&mut self) -> Value {
@@ -737,8 +740,8 @@ fn a_late_wrong_reply_after_a_successful_recovery_changes_nothing() {
     let code = made["codes"][0].clone();
     rig.sign_out();
 
-    // Hold the first (wrong-code) recovery request so the second (right-code) attempt finishes first.
-    let release_wrong = rig.hold_next_request();
+    // Hold the first (wrong-code) recovery request until the second (right-code) attempt finishes.
+    let (wrong_entered, release_wrong) = rig.hold_next_request();
     rig.send(json!({
         "cmd": "recover",
         "username": "ana",
@@ -746,6 +749,7 @@ fn a_late_wrong_reply_after_a_successful_recovery_changes_nothing() {
         "password": NEW_PASSWORD,
         "keep": true,
     }));
+    wrong_entered.recv_timeout(Duration::from_secs(20)).unwrap();
     rig.send(json!({
         "cmd": "recover",
         "username": "ana",
@@ -766,6 +770,48 @@ fn a_late_wrong_reply_after_a_successful_recovery_changes_nothing() {
     assert_eq!(rig.session.take_event(), "null");
     assert_eq!(rig.view("frame")["account"], made["account"]);
     assert_eq!(rig.view("frame")["token"], token);
+    assert_eq!(rig.view("status")["busy"], json!(false));
+    assert_eq!(rig.view("status")["message"], json!(""));
+}
+
+#[test]
+fn a_late_wrong_reply_while_a_newer_recovery_is_in_flight_changes_nothing() {
+    let mut rig = rig("account-late-wrong-in-flight");
+    let made = rig.sign_up("ana");
+    let code = made["codes"][0].clone();
+    rig.sign_out();
+
+    // Hold both requests so the older wrong-code reply arrives while the newer right-code attempt is in flight.
+    let (wrong_entered, release_wrong) = rig.hold_next_request();
+    rig.send(json!({
+        "cmd": "recover",
+        "username": "ana",
+        "code": "WRONG-CODE",
+        "password": NEW_PASSWORD,
+        "keep": true,
+    }));
+    wrong_entered.recv_timeout(Duration::from_secs(20)).unwrap();
+    let (right_entered, release_right) = rig.hold_next_request();
+    rig.send(json!({
+        "cmd": "recover",
+        "username": "ana",
+        "code": code,
+        "password": NEW_PASSWORD,
+        "keep": true,
+    }));
+    right_entered.recv_timeout(Duration::from_secs(20)).unwrap();
+
+    release_wrong.send(()).unwrap();
+    rig.woken.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(rig.session.take_event(), "null");
+    assert_eq!(rig.view("status")["busy"], json!(true));
+    assert_eq!(rig.view("status")["message"], json!("Recovering account…"));
+
+    release_right.send(()).unwrap();
+    assert_eq!(
+        rig.told(),
+        json!({ "kind": "signed_in", "how": "recover", "account": made["account"] })
+    );
     assert_eq!(rig.view("status")["busy"], json!(false));
     assert_eq!(rig.view("status")["message"], json!(""));
 }
