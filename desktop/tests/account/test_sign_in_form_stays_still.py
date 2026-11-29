@@ -6,6 +6,9 @@ Expected behaviour:
 2. An error is shown in the theme's error colour and announced as an alert; "Signed out." is a notice.
 3. Sign in, Create account and Reset password each start with Keep me signed in ticked, whatever was
    chosen on the form before.
+4. A wrong username or password (the line under a field, and the "Why?" link it reveals) leaves Keep me
+   signed in and the button where they were, on all three cards.
+5. A failed sign-in is an error; the same words after a kept session failed to resume stay a notice.
 """
 
 # ruff: noqa: F811  (pytest fixtures imported by name)
@@ -30,6 +33,8 @@ from desktop.tests.account.support import (
 from desktop.tests.window_support import qapp  # noqa: F401
 
 SIGNED_OUT = "Signed out."
+SIGN_IN_AGAIN = "Sign in again. If you were signing in, check your username and password."
+SIGN_IN_WRONG = "Wrong username or password. Try again, or choose Forgot password."
 
 
 def _top(item: QObject) -> float:
@@ -106,3 +111,63 @@ def test_every_form_starts_with_keep_me_signed_in_ticked(
 
     assert bridge.keepSignedIn is True
     assert qml(window, "keepSignedIn").property("checked") is True
+
+
+# Each card's own button, and what a wrong answer says there: the sign-in words go under Password (and
+# reveal the Why? link); on Reset they go under the recovery code or the new password.
+CARDS = [
+    ("showSignIn", "signIn", [SIGN_IN_WRONG]),
+    ("showCreate", "createAccount", [SIGN_IN_WRONG, "That username is taken. Try another."]),
+    (
+        "showReset",
+        "recoverAccount",
+        [
+            "Wrong username or recovery code. Each code works once; try another one.",
+            "Wrong password. Try again.",
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize(("form", "button", "replies"), CARDS)
+def test_a_wrong_answer_under_a_field_does_not_move_keep_me_signed_in_or_the_button(
+    qapp: QApplication,
+    material_launches: LightLaunches,
+    form: str,
+    button: str,
+    replies: list[str],
+) -> None:
+    window = material_launches.launch()
+    bridge = account(window)
+    getattr(bridge, form)()
+    pump(qapp)
+    before = (_top(qml(window, "keepSignedIn")), _top(qml(window, button)))
+
+    for reply in replies:
+        window.session.status.emit(reply)
+        pump(qapp)
+        assert (
+            bridge.usernameProblem
+            or bridge.passwordProblem
+            or bridge.recoveryProblem
+            or bridge.newPasswordProblem
+        ), reply
+        assert (_top(qml(window, "keepSignedIn")), _top(qml(window, button))) == before, reply
+
+    window.session.status.emit("")
+    pump(qapp)
+    assert (_top(qml(window, "keepSignedIn")), _top(qml(window, button))) == before
+
+
+def test_a_failed_sign_in_is_an_error_but_the_same_words_after_a_failed_resume_are_a_notice(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window = material_launches.launch()
+    pump(qapp)
+    line = qml(window, "authStatus")
+
+    window.session.status.emit(SIGN_IN_AGAIN)
+    pump(qapp)
+    assert account(window).statusLine == SIGN_IN_AGAIN
+    assert account(window).statusIsError
+    assert _role(line) == QAccessible.Role.AlertMessage

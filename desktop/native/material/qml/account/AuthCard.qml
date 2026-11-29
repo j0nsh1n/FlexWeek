@@ -133,6 +133,7 @@ FocusScope {
                     id: username
                     objectName: "username"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     theme: root.theme
                     density: root.density
                     reduceMotion: root.reduceMotion
@@ -151,6 +152,7 @@ FocusScope {
                     id: password
                     objectName: "password"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: !root.reset
                     theme: root.theme
                     density: root.density
@@ -166,24 +168,34 @@ FocusScope {
                     onSubmitted: bridge.submit()
                 }
 
-                // Why the wrong-password line does not say which of the two was wrong.
-                Button {
-                    objectName: "authWhy"
-                    visible: bridge && bridge.whyVisible && !root.reset
-                    Layout.alignment: Qt.AlignLeft
-                    theme: root.theme
-                    density: root.density
-                    reduceMotion: root.reduceMotion
-                    highContrast: root.highContrast
-                    kind: "text"
-                    text: bridge ? bridge.whyLink : ""
-                    onClicked: bridge.explainWhy()
+                // Why the wrong-password line does not say which of the two was wrong. Its room is kept
+                // whether or not the link shows, so a wrong answer does not push Keep me signed in and
+                // the button down.
+                Item {
+                    objectName: "authWhySlot"
+                    Layout.fillWidth: true
+                    visible: !root.reset
+                    Layout.preferredHeight: whyLink.implicitHeight
+                    Button {
+                        id: whyLink
+                        objectName: "authWhy"
+                        visible: bridge && bridge.whyVisible
+                        anchors.left: parent.left
+                        theme: root.theme
+                        density: root.density
+                        reduceMotion: root.reduceMotion
+                        highContrast: root.highContrast
+                        kind: "text"
+                        text: bridge ? bridge.whyLink : ""
+                        onClicked: bridge.explainWhy()
+                    }
                 }
 
                 AccountField {
                     id: recoveryCode
                     objectName: "recoveryCode"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: root.reset
                     theme: root.theme
                     density: root.density
@@ -201,6 +213,7 @@ FocusScope {
                     id: recoverPassword
                     objectName: "recoverPassword"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: root.reset
                     theme: root.theme
                     density: root.density
