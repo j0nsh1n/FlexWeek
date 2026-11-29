@@ -135,7 +135,7 @@ def test_plan_into_this_week_counts_as_asked_only_once_it_ran(qapp, window, monk
     monkeypatch.setattr(window.session, "solve", lambda **kwargs: planned.append(kwargs))
     window.session.plan_asked_week = None
     # A save is still running: Plan into this week is turned away and says so.
-    window.session.pending_save = object()
+    window.session.pending_save = {"weeks": [], "assignments": [], "operation_id": "still-saving"}
     window._plan_with_left_over()
     click(window, find(root, "prompt_card_plan"))
     click(window, find(root, "prompt_confirm"))
