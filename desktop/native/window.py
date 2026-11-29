@@ -1557,7 +1557,7 @@ class NativeWindow(QObject):
             page.bridge.sheets.pose_question(
                 self.before_planning_question(decision["body"]),
                 {
-                    "plan": asked(plan_them),
+                    "plan": plan_them,
                     "did": asked(did_them),
                     "not": asked(not_now),
                     "stay": asked(lambda: None),

@@ -2170,6 +2170,8 @@ class NativeSession(QObject):
                 self._say(prepared["progress"])
 
                 def fail(error: ApiError) -> None:
+                    if self._alive(ticket):
+                        self._roll_back_plan(_new_left, _dirty_before)
                     self._fail(ticket, error)
 
                 def fetch_next() -> None:
@@ -2298,17 +2300,7 @@ class NativeSession(QObject):
 
         def err(error: ApiError) -> None:
             if self._alive(ticket):
-                rolled = json.loads(
-                    self._flow.solve_err_rollback(
-                        json.dumps({"blocks": self.blocks, "dirty_before": _dirty_before}),
-                        _new_left,
-                    )
-                )
-                if rolled["rollback"]:
-                    self._draft_command(
-                        "apply_plan", blocks=rolled["blocks"], dirty=rolled["dirty"]
-                    )
-                    self.week_changed.emit()
+                self._roll_back_plan(_new_left, _dirty_before)
             self._fail(ticket, error)
 
         self.client.request(
@@ -2318,6 +2310,18 @@ class NativeSession(QObject):
             ok,
             err,
         )
+
+    def _roll_back_plan(self, new_left: set[str] | None, dirty_before: bool | None) -> None:
+        """Takes back the sessions a plan added when it did not finish."""
+        rolled = json.loads(
+            self._flow.solve_err_rollback(
+                json.dumps({"blocks": self.blocks, "dirty_before": dirty_before}),
+                new_left,
+            )
+        )
+        if rolled["rollback"]:
+            self._draft_command("apply_plan", blocks=rolled["blocks"], dirty=rolled["dirty"])
+            self.week_changed.emit()
 
     def _place_now_sentence(self, block: dict) -> str:
         """Where Place now put one block, or that it found no room this week."""
@@ -3034,6 +3038,8 @@ class NativeSession(QObject):
             return
         if gate["kind"] == "skip":
             return
+        # Asked only once this answer runs, so a Plan that was turned away still asks next time.
+        self.plan_asked_week = self.week_start
         ids = list(assignment_ids)
         plan = json.loads(
             flexweek_engine.session_plan_unfinished(
@@ -3046,13 +3052,15 @@ class NativeSession(QObject):
                         "assignment_ids": ids,
                         "now": self._clock_now(),
                         "new_ids": [str(uuid4()) for _ in ids],
+                        "with_rest": with_rest,
                     }
                 )
             )
         )
         if "say" in plan:
             self._say(plan["say"])
-            return
+            if not plan["go_on"]:
+                return
         dirty_before = self.dirty
         made = set(plan["made"])
         if made:

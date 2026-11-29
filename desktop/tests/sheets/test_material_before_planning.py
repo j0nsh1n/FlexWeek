@@ -24,7 +24,9 @@ def _asked(qapp, window: NativeWindow, monkeypatch):
     root = show_material(qapp, window)
     monkeypatch.setattr(window, "_unfinished_items", lambda: LEFT)
     said: list[tuple[str, list[str]]] = []
-    monkeypatch.setattr(window.session, "plan_left", lambda ids, **_: said.append(("plan", list(ids))))
+    monkeypatch.setattr(
+        window.session, "plan_left", lambda ids, **kwargs: said.append(("plan", list(ids), kwargs))
+    )
     monkeypatch.setattr(window.session, "did_these", lambda ids: said.append(("did", list(ids))))
     window._material_page.bridge.plan()
     return root, said
@@ -50,7 +52,11 @@ def test_the_question_uses_the_widgets_words_and_answers(qapp, window, monkeypat
 
 @pytest.mark.parametrize(
     ("button", "expected"),
-    [("prompt_card_plan", [("plan", ["late", "carry"])]), ("prompt_card_did", [("did", ["late", "carry"])])],
+    [
+        # Plan into this week plans the rest of the week too, so Plan's other homework gets its times.
+        ("prompt_card_plan", [("plan", ["late", "carry"], {"everything": False, "with_rest": True})]),
+        ("prompt_card_did", [("did", ["late", "carry"])]),
+    ],
 )
 def test_the_answers_do_what_the_widgets_sheet_did(qapp, window, monkeypatch, button, expected) -> None:
     root, said = _asked(qapp, window, monkeypatch)
@@ -58,7 +64,21 @@ def test_the_answers_do_what_the_widgets_sheet_did(qapp, window, monkeypatch, bu
     click(window, find(root, "prompt_confirm"))
     assert said == expected
     assert not window._material_page.bridge.sheets.ask
-    assert window.session.plan_asked_week == window.session.week_start
+
+
+def test_replan_all_my_homework_asks_the_same_question_and_keeps_replanning(
+    qapp, window, monkeypatch
+) -> None:
+    root = show_material(qapp, window)
+    monkeypatch.setattr(window, "_unfinished_items", lambda: LEFT)
+    said: list[tuple[list[str], dict]] = []
+    monkeypatch.setattr(
+        window.session, "plan_left", lambda ids, **kwargs: said.append((list(ids), kwargs))
+    )
+    window._plan_with_left_over(everything=True)
+    click(window, find(root, "prompt_card_plan"))
+    click(window, find(root, "prompt_confirm"))
+    assert said == [(["late", "carry"], {"everything": True, "with_rest": True})]
 
 
 @pytest.mark.parametrize("how", ["not", "cancel", "esc"])
@@ -85,7 +105,7 @@ def test_not_now_says_nothing_was_planned(qapp, window, monkeypatch) -> None:
     assert snack.snackText == "Nothing planned. Your homework is still in the side panel."
 
 
-@pytest.mark.parametrize("how", ["plan", "did", "not", "cancel", "esc"])
+@pytest.mark.parametrize("how", ["did", "not", "cancel", "esc"])
 def test_the_question_comes_once_a_week_whatever_the_answer(qapp, window, monkeypatch, how) -> None:
     root, _said = _asked(qapp, window, monkeypatch)
     if how == "cancel":
@@ -106,3 +126,27 @@ def test_the_question_comes_once_a_week_whatever_the_answer(qapp, window, monkey
     window.session.plan_asked_week = "1999-01-04"
     window._plan_with_left_over()
     assert window._material_page.bridge.sheets.ask
+
+
+def test_plan_into_this_week_counts_as_asked_only_once_it_ran(qapp, window, monkeypatch) -> None:
+    root = show_material(qapp, window)
+    monkeypatch.setattr(window, "_unfinished_items", lambda: LEFT)
+    planned: list[dict] = []
+    monkeypatch.setattr(window.session, "solve", lambda **kwargs: planned.append(kwargs))
+    window.session.plan_asked_week = None
+    # A save is still running: Plan into this week is turned away and says so.
+    window.session.pending_save = object()
+    window._plan_with_left_over()
+    click(window, find(root, "prompt_card_plan"))
+    click(window, find(root, "prompt_confirm"))
+    assert planned == []
+    assert window.session.message == "Saving your last change\u2026 Try Plan again in a moment."
+    assert window.session.plan_asked_week is None
+    # The save is over; Plan asks again, and this time the answer runs and counts.
+    window.session.pending_save = None
+    window._plan_with_left_over()
+    assert window._material_page.bridge.sheets.ask
+    click(window, find(root, "prompt_card_plan"))
+    click(window, find(root, "prompt_confirm"))
+    assert planned and planned[0]["with_rest"] is True
+    assert window.session.plan_asked_week == window.session.week_start
