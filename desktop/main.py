@@ -57,6 +57,7 @@ if len(sys.argv) > 1 and sys.argv[1] == MCP_FLAG:
     run_mcp_helper()
 
 try:
+    import flexweek_engine  # type: ignore[import-untyped]
     from PySide6.QtCore import QStandardPaths, QTimer
     from PySide6.QtGui import QIcon, QImage
     from PySide6.QtNetwork import QLocalSocket
@@ -64,6 +65,7 @@ try:
 
     import backend
     from backend.storage import initialize
+    from desktop.native import error_log
     from desktop.native.calendar import sunday_due
     from desktop.native.client import stop_workers
     from desktop.native.collector import WindowThreadCollector
@@ -342,7 +344,17 @@ def main(argv: list[str] | None = None) -> int:
         window.listen_for_instances(instance)
     smoke = NativeSmoke(window, report) if report is not None else None
     window.show()
-    status = app.exec()
+    words = json.loads(flexweek_engine.sheets_words())
+    errors = error_log.install(
+        Path(root) / error_log.LOG_NAME,
+        window.tell_problem,
+        window.tell_save_problem,
+        save_words=words["save_failed"],
+        general_words=words["unexpected_problem"],
+    )
+    with errors.event_loop():
+        status = app.exec()
+    error_log.uninstall(errors)
     del smoke
     # Answers still being made finish before the smoke run's folder is removed or the process ends.
     stop_workers()

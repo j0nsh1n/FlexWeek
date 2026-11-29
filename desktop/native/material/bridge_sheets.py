@@ -17,6 +17,7 @@ from PySide6.QtGui import QDesktopServices
 
 from backend import clock as wall_clock
 from backend.slots import DAY_END_MIN, SLOT_MIN, hhmm_to_minutes
+from desktop.native import error_log
 from desktop.native.calendar import (
     DAY_FULL,
     DAYS,
@@ -655,7 +656,8 @@ class SheetsBridge(QObject):
     @Slot()
     def save(self) -> None:
         """Add or Save: the sheet's answer, through the session."""
-        self._run(self._plan("save", kind=self._kind))
+        with error_log.saving():
+            self._run(self._plan("save", kind=self._kind))
 
     def _save_homework(self) -> None:
         draft, session = self._homework, self._session
@@ -988,6 +990,10 @@ class SheetsBridge(QObject):
 
     @Slot()
     def saveAlarm(self) -> None:
+        with error_log.saving():
+            self._save_alarm()
+
+    def _save_alarm(self) -> None:
         draft, session = self._alarm, self._session
         if draft is None:
             return

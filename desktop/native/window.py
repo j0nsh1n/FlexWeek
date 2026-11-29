@@ -1118,6 +1118,18 @@ class NativeWindow(QObject):
             return None
         return page.bridge
 
+    def tell_problem(self, words: str) -> None:
+        """An error nobody expected, said on the snackbar of the screen in front of the student."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            self._say_in_snack(snack, words)
+
+    def tell_save_problem(self, words: str) -> None:
+        """A save that failed, said on the open sheet's own notice bar: the sheet covers the snackbar."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            snack.sheets._say(words)
+
     def _say_in_snack(self, snack, message: str) -> None:
         """The same notice is not said twice, and Plan finding nothing new
         leaves its Undo where it is."""
