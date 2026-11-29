@@ -24,7 +24,7 @@ use flexweek_service::desk_requests::{self, Answer, Session};
 use flexweek_service::plans::Stopwatch;
 use serde_json::{Value, json};
 
-use super::words::{NOT_AN_EXPIRY, UNREADABLE, error_words};
+use super::words::{NOT_AN_EXPIRY, UNREADABLE, error_words_for, log_app_bug};
 
 /// How long a request may wait for its answer before it fails as unanswered.
 pub const REQUEST_LIMIT_MS: i64 = 30_000;
@@ -106,6 +106,8 @@ struct Waiting {
     /// A session its answer starts is held for whoever sent it to accept (a sign-in the window may have moved
     /// on from), not taken up at once.
     hold_start: bool,
+    /// The requested `/api/...` route (without query string), used to map route-scoped 422s.
+    path: String,
 }
 
 /// An answer made by a worker.
@@ -339,6 +341,7 @@ impl Frame {
                 deadline: self.host.steady_ms() + REQUEST_LIMIT_MS,
                 signed_in: self.account.is_some(),
                 hold_start: false,
+                path: path.split('?').next().unwrap_or(path).to_string(),
             },
         );
         let token = self.token.clone();
@@ -443,7 +446,13 @@ impl Frame {
             Session::Ended => self.token.clear(),
             Session::Kept => {}
         }
-        let (outcome, expired) = read(answer.status, answer.body, reached, waiting.signed_in);
+        let (outcome, expired) = read_for(
+            answer.status,
+            answer.body,
+            reached,
+            waiting.signed_in,
+            Some(&waiting.path),
+        );
         if expired {
             self.expiry = Some(waiting.epoch);
         }
@@ -463,6 +472,17 @@ impl Drop for Frame {
 /// the body (None for an empty one, which reads as `{}`; one over [`MAX_ANSWER_BYTES`] is not read), whether
 /// one came, and whether someone was signed in when it was sent. Also says whether it means the session ended.
 pub fn read(status: u16, body: Option<Value>, reached: bool, signed_in: bool) -> (Outcome, bool) {
+    read_for(status, body, reached, signed_in, None)
+}
+
+/// Like [`read`], with the requested `/api/...` route so route-scoped 422 refusals carry plain student words.
+pub fn read_for(
+    status: u16,
+    body: Option<Value>,
+    reached: bool,
+    signed_in: bool,
+    path: Option<&str>,
+) -> (Outcome, bool) {
     let empty = body.is_none();
     let body = match body {
         None => Some(json!({})),
@@ -471,7 +491,11 @@ pub fn read(status: u16, body: Option<Value>, reached: bool, signed_in: bool) ->
     };
     if !(200..300).contains(&status) || !reached {
         let detail = body.as_ref().and_then(|body| body.get("detail"));
-        let message = error_words(status, detail).to_string();
+        let (words, is_app_bug) = error_words_for(status, detail, path);
+        if is_app_bug {
+            log_app_bug(status, path, detail);
+        }
+        let message = words.to_string();
         let expired = status == 401
             && signed_in
             && !detail
@@ -616,7 +640,7 @@ mod tests {
             (
                 Outcome::Failed {
                     status: 200,
-                    message: error_words(200, None).into()
+                    message: super::super::words::error_words(200, None).into()
                 },
                 false
             )
@@ -625,7 +649,7 @@ mod tests {
             read(0, None, false, true).0,
             Outcome::Failed {
                 status: 0,
-                message: error_words(0, None).into()
+                message: super::super::words::error_words(0, None).into()
             }
         );
     }

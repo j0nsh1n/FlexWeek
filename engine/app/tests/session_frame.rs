@@ -906,9 +906,7 @@ fn bug_only_refusals_use_the_report_a_problem_fallback() {
         ),
         (
             422,
-            json!(
-                "week_start must be a Monday from 2000-01-03 through 2099-12-28, or 1999-12-27"
-            ),
+            json!("week_start must be a Monday from 2000-01-03 through 2099-12-28, or 1999-12-27"),
         ),
         (
             422,
@@ -981,13 +979,7 @@ fn no_raw_service_detail_ever_reaches_the_words() {
     }
 }
 
-fn expect_failed(
-    frame: &mut Frame,
-    method: &str,
-    path: &str,
-    body: Option<Value>,
-    expected: &str,
-) {
+fn expect_failed(frame: &mut Frame, method: &str, path: &str, body: Option<Value>, expected: &str) {
     let number = frame.request(method, path, body.as_ref()).unwrap();
     match frame.take_event() {
         Some(Event::Answered {
@@ -1022,7 +1014,9 @@ fn frame_turns_live_service_refusals_into_plain_words() {
         &mut rig.frame,
         "POST",
         "/api/account-import",
-        Some(json!({ "snapshot": { "format": 3, "weeks": "broken" }, "state_token": "tok", "operation_id": "op-1" })),
+        Some(
+            json!({ "snapshot": { "format": 3, "weeks": "broken" }, "state_token": "tok", "operation_id": "op-1" }),
+        ),
         "This backup file is damaged and can't be imported. Nothing was changed.",
     );
     expect_failed(
@@ -1044,8 +1038,8 @@ fn frame_turns_live_service_refusals_into_plain_words() {
                 "title": "Essay",
                 "due": "2026-10-18T17:00",
                 "estimate_min": 60,
-                "category": "hw",
                 "completed": true,
+                "completed_at": "2026-10-12T10:00",
                 "revision": 0,
             })),
         )
@@ -1063,5 +1057,80 @@ fn frame_turns_live_service_refusals_into_plain_words() {
     );
 
     // A shape the screens never send gets the bug-only fallback, never the raw detail.
-    expect_failed(&mut rig.frame, "GET", "/api/day?date=not-a-date", None, APP_BUG_WORDS);
+    expect_failed(
+        &mut rig.frame,
+        "GET",
+        "/api/day?date=not-a-date",
+        None,
+        APP_BUG_WORDS,
+    );
+}
+
+#[test]
+fn error_words_for_distinguishes_route_refusals_and_app_bug_flag() {
+    let invalid = json!("Invalid input. Check field lengths, times and required values.");
+    assert_eq!(
+        words::error_words_for(422, Some(&invalid), Some("/api/account-import/preview")),
+        (
+            "This backup file is damaged and can't be imported. Nothing was changed.",
+            false
+        )
+    );
+    assert_eq!(
+        words::error_words_for(422, Some(&invalid), Some("/api/account-import")),
+        (
+            "This backup file is damaged and can't be imported. Nothing was changed.",
+            false
+        )
+    );
+    assert_eq!(
+        words::error_words_for(
+            422,
+            Some(&json!(
+                r#"Two blocks in this week share the id "dup". Each block needs its own id."#
+            )),
+            Some("/api/account-import"),
+        ),
+        (
+            "This backup file is damaged and can't be imported. Nothing was changed.",
+            false
+        )
+    );
+    assert_eq!(
+        words::error_words_for(422, Some(&invalid), Some("/api/preferences")),
+        (
+            "Check the days and times of your study hours and protected time.",
+            false
+        )
+    );
+    for route in [
+        "/api/auth/password",
+        "/api/auth/recovery-codes",
+        "/api/account-export",
+        "/api/auth/account",
+    ] {
+        assert_eq!(
+            words::error_words_for(422, Some(&invalid), Some(route)),
+            ("Type your password (at least 12 characters).", false),
+            "{route}"
+        );
+    }
+    assert_eq!(
+        words::error_words_for(422, Some(&invalid), Some("/api/week")),
+        (APP_BUG_WORDS, true)
+    );
+    assert_eq!(
+        words::error_words_for(
+            409,
+            Some(&json!(
+                "This operation was already used with different data."
+            )),
+            Some("/api/changes"),
+        ),
+        (APP_BUG_WORDS, true)
+    );
+    assert_eq!(
+        words::error_words_for(400, Some(&json!("bad")), Some("/api/week")),
+        (APP_BUG_WORDS, true)
+    );
 }

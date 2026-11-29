@@ -192,15 +192,18 @@ fn stop_session_workers(py: Python<'_>) -> PyResult<()> {
 }
 
 /// The words a student reads for a failed request: `status` (0 when no answer came) and the service's
-/// `detail` as JSON text.
+/// `detail` as JSON text, with optional `/api/...` route. App-bug refusals log the raw detail to stderr.
 #[pyfunction]
-fn session_error_words(status: u16, detail: &str) -> PyResult<&'static str> {
+#[pyo3(signature = (status, detail, path = None))]
+fn session_error_words(status: u16, detail: &str, path: Option<&str>) -> PyResult<&'static str> {
     guard(|| {
         let detail = serde_json::from_str::<serde_json::Value>(detail).ok();
-        Ok(flexweek_app::session::words::error_words(
-            status,
-            detail.as_ref(),
-        ))
+        let (words, is_app_bug) =
+            flexweek_app::session::words::error_words_for(status, detail.as_ref(), path);
+        if is_app_bug {
+            flexweek_app::session::words::log_app_bug(status, path, detail.as_ref());
+        }
+        Ok(words)
     })
 }
 
