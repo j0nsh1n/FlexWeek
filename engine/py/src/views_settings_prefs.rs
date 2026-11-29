@@ -625,14 +625,6 @@ impl SettingsPrefsHandle {
         })
     }
 
-    fn play_tone_plan(&self, saved_json: &str) -> PyResult<String> {
-        guard(|| {
-            let saved = parse_object(saved_json, "prefs")?;
-            let merged = self.locked()?.effective_prefs(&saved);
-            dump(&settings_prefs::play_tone_plan(&merged))
-        })
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn build_prefs_state(
         &self,

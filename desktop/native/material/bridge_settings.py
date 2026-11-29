@@ -1767,7 +1767,7 @@ class SettingsBridge(QObject):
     def playTone(self) -> None:
         """Test play: the chosen tone at the saved volume. Spotify plays its link, and the built-in
         chime when no link plays. Silent under FLEXWEEK_SILENT, as every Bell is."""
-        plan = json.loads(self._prefs_core.play_tone_plan(json.dumps(_prefs_of(self._window))))
+        plan = json.loads(flexweek_engine.settings_play_tone_plan(json.dumps(_prefs_of(self._window))))
         link = plan["spotifyLink"]
         if link is not None and self._spotify_player.play(str(link)):
             return
