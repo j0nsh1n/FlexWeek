@@ -1303,7 +1303,9 @@ fn optional_done_min(payload: &Value) -> Option<Option<i64>> {
         None | Some(Value::Null) => Some(None),
         Some(Value::Number(number)) => {
             let minutes = number.as_i64()?;
-            (0..=*WORK_MIN_RANGE.end()).contains(&minutes).then_some(Some(minutes))
+            (0..=*WORK_MIN_RANGE.end())
+                .contains(&minutes)
+                .then_some(Some(minutes))
         }
         Some(_) => None,
     }

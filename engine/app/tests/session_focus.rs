@@ -2575,3 +2575,21 @@ fn a_kept_timer_with_minutes_done_out_of_range_is_dropped() {
         assert_eq!(load_text(&text)["entries"], json!([]));
     }
 }
+
+#[test]
+fn a_break_saved_before_minutes_done_were_kept_names_none_when_no_cycle_completed() {
+    let mut saved = running_payload();
+    saved["phase"] = json!("break");
+    let decision = call(
+        focus::restore_decision,
+        json!({
+            "saved": saved,
+            "assignments": {},
+            "blocks": [{ "id": "b1", "title": "Essay" }],
+            "prefs": {},
+            "now_ms": 2_000
+        }),
+    );
+    assert_eq!(decision["action"], "active");
+    assert_eq!(end_early_at(&decision["state"], 3_000)["done"], 0);
+}
