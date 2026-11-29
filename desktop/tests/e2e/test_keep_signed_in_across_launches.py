@@ -77,14 +77,19 @@ def card(qapp: QApplication, window: NativeWindow):  # noqa: ANN201
 
 
 def create_account(qapp: QApplication, window: NativeWindow, name: str, *, keep: bool = True) -> None:
-    card(qapp, window).setKeepSignedIn(keep)
+    # The student opens the form first and then unticks it: every form starts ticked.
+    bridge = card(qapp, window)
+    bridge.showCreate()
+    bridge.setKeepSignedIn(keep)
     sign_up(qapp, window, name, PASSWORD)
     past_recovery(qapp, window)
     past_setup(qapp, window)
 
 
 def sign_in(qapp: QApplication, window: NativeWindow, name: str, *, keep: bool = True) -> None:
-    card(qapp, window).setKeepSignedIn(keep)
+    bridge = card(qapp, window)
+    bridge.showSignIn()
+    bridge.setKeepSignedIn(keep)
     signed_in(qapp, window, name, PASSWORD)
     wait_until(qapp, lambda: page(window) == "materialPage" and not window.session.busy)
 

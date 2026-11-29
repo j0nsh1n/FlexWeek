@@ -646,21 +646,73 @@ fn clear_feedback_drops_status_and_field_errors_and_reports_change() {
 
 #[test]
 fn every_form_starts_with_keep_me_signed_in_ticked() {
-    // J42: the choice made on one form does not leave the next form unticked.
-    for form in ["sign-in", "sign-in cleared", "create", "reset"] {
-        let mut state = AuthState::new(false, false, true);
-        assert!(
-            state.keep_signed_in(),
-            "{form}: the first launch starts ticked"
-        );
-        state.set_keep_signed_in(false);
-        match form {
-            "sign-in" => state.show_sign_in(false),
-            "sign-in cleared" => state.show_sign_in(true),
-            "create" => state.show_create(),
-            _ => state.show_reset(),
+    // J42: the choice made on one form does not leave the next, different form unticked.
+    for form in ["sign-in", "create", "reset"] {
+        for from in ["sign-in", "create", "reset"] {
+            if from == form {
+                continue;
+            }
+            let mut state = AuthState::new(false, false, true);
+            go_to(&mut state, from);
+            state.set_keep_signed_in(false);
+            go_to(&mut state, form);
+            assert!(state.keep_signed_in(), "{form} after {from} starts ticked");
         }
-        assert!(state.keep_signed_in(), "{form} starts ticked");
+    }
+    let mut state = AuthState::new(false, false, true);
+    state.set_keep_signed_in(false);
+    state.show_sign_in(true);
+    assert!(
+        state.keep_signed_in(),
+        "a fresh, cleared sign-in card starts ticked"
+    );
+}
+
+#[test]
+fn an_untick_stays_until_the_student_leaves_the_form() {
+    // J42 (privacy): showing the form the student is already on, as the window and the desktop
+    // tests do after the box was cleared, must not tick it again.
+    for form in ["sign-in", "create", "reset"] {
+        let mut state = AuthState::new(false, false, true);
+        go_to(&mut state, form);
+        state.set_keep_signed_in(false);
+        go_to(&mut state, form);
+        assert!(
+            !state.keep_signed_in(),
+            "{form}: showing the same form again keeps the student's untick"
+        );
+    }
+}
+
+#[test]
+fn unticking_then_submitting_on_any_form_does_not_keep_the_session() {
+    for form in ["sign-in", "create", "reset"] {
+        let mut state = AuthState::new(false, false, true);
+        go_to(&mut state, form);
+        state.set_keep_signed_in(false);
+        go_to(&mut state, form);
+        state.set_username("student_one".into());
+        state.set_password("a-long-test-password".into());
+        state.set_recovery_code("abcd-efgh".into());
+        state.set_new_password("a-long-test-password".into());
+        let action = state.submit().expect("submit");
+        assert_ne!(
+            action,
+            SubmitAction::Problem,
+            "{form}: the form is filled in"
+        );
+        assert!(
+            !state.keep_signed_in(),
+            "{form}: submitted unticked, not kept"
+        );
+    }
+}
+
+fn go_to(state: &mut AuthState, form: &str) {
+    match form {
+        "sign-in" => state.show_sign_in(false),
+        "create" => state.show_create(),
+        _ => state.show_reset(),
     }
 }
 

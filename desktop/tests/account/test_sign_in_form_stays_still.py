@@ -102,6 +102,8 @@ def test_every_form_starts_with_keep_me_signed_in_ticked(
 ) -> None:
     window = material_launches.launch()
     bridge = account(window)
+    # Unticked on a different form first: the student moves on, the next form starts ticked.
+    getattr(bridge, "showCreate" if form != "showCreate" else "showReset")()
     bridge.setKeepSignedIn(False)
     pump(qapp)
     assert qml(window, "keepSignedIn").property("checked") is False
@@ -111,6 +113,22 @@ def test_every_form_starts_with_keep_me_signed_in_ticked(
 
     assert bridge.keepSignedIn is True
     assert qml(window, "keepSignedIn").property("checked") is True
+
+
+@pytest.mark.parametrize("form", ["showSignIn", "showCreate", "showReset"])
+def test_an_untick_stays_while_the_student_stays_on_the_form(
+    qapp: QApplication, material_launches: LightLaunches, form: str
+) -> None:
+    window = material_launches.launch()
+    bridge = account(window)
+    getattr(bridge, form)()
+    bridge.setKeepSignedIn(False)
+    getattr(bridge, form)()
+    pump(qapp)
+
+    assert bridge.keepSignedIn is False
+    assert window.session.keep_signed_in is False
+    assert qml(window, "keepSignedIn").property("checked") is False
 
 
 # Each card's own button, and what a wrong answer says there: the sign-in words go under Password (and
