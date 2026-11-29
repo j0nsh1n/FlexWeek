@@ -16,8 +16,17 @@ SheetFrame {
 
     // A refused Next or Save moves the keyboard to the first bad field. The form counts the refusals, so
     // a second refusal of the same field moves it again. The wait lets a step that was shown again appear.
+    // Only a refusal that happens while the sheet is open counts: a kept draft reopens with its old count,
+    // which is taken as the starting point once the sheet is built.
     readonly property int refusals: f.focusSeq === undefined ? 0 : f.focusSeq
-    onRefusalsChanged: Qt.callLater(root.focusRefused)
+    property int seenRefusals: -1
+    Component.onCompleted: seenRefusals = refusals
+    onRefusalsChanged: {
+        var raised = seenRefusals >= 0 && refusals > seenRefusals
+        seenRefusals = refusals
+        if (raised)
+            Qt.callLater(root.focusRefused)
+    }
     function focusRefused() {
         var fields = { title: titleField, days: dayChips.itemAt(0), until: untilButton, start: startField, end: endField }
         var target = fields[f.focusField]
@@ -126,7 +135,7 @@ SheetFrame {
         Column {
             width: parent.width
             spacing: 6
-            Text { text: "Days"; color: pal.inkMuted; font.family: M3Font.family; font.pixelSize: M3Font.px(12) }
+            Text { objectName: "blockDaysLabel"; text: "Days"; color: root.f.daysProblem ? pal.error : pal.inkMuted; font.family: M3Font.family; font.pixelSize: M3Font.px(12) }
             Flow {
                 objectName: "blockDays"
                 width: parent.width
@@ -239,9 +248,10 @@ SheetFrame {
                 visible: !!root.f.repeat
                 spacing: 12
                 Text {
+                    objectName: "blockUntilLabel"
                     text: "Until"
                     anchors.verticalCenter: parent.verticalCenter
-                    color: pal.inkMuted
+                    color: root.f.untilProblem ? pal.error : pal.inkMuted
                     font.family: M3Font.family
                     font.pixelSize: M3Font.px(12)
                 }
@@ -253,6 +263,7 @@ SheetFrame {
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     kind: "tonal"
+                    problem: !!root.f.untilProblem
                     text: root.f.untilLabel ? root.f.untilLabel : "No end"
                     accessName: "Until, " + text
                     onClicked: untilPicker.show(root.f.until ? root.f.until : root.f.todayIso, root.f.todayIso)

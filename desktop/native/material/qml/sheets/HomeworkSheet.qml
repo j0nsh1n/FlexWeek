@@ -16,8 +16,17 @@ SheetFrame {
 
     // A refused Next or Save moves the keyboard to the first bad field. The form counts the refusals, so
     // a second refusal of the same field moves it again. The wait lets a step that was shown again appear.
+    // Only a refusal that happens while the sheet is open counts: a kept draft reopens with its old count,
+    // which is taken as the starting point once the sheet is built.
     readonly property int refusals: f.focusSeq === undefined ? 0 : f.focusSeq
-    onRefusalsChanged: Qt.callLater(root.focusRefused)
+    property int seenRefusals: -1
+    Component.onCompleted: seenRefusals = refusals
+    onRefusalsChanged: {
+        var raised = seenRefusals >= 0 && refusals > seenRefusals
+        seenRefusals = refusals
+        if (raised)
+            Qt.callLater(root.focusRefused)
+    }
     function focusRefused() {
         var fields = { title: titleField, due: dueField, when: whenDayField, estimate: estimateField }
         var target = fields[f.focusField]

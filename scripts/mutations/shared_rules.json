@@ -376,5 +376,26 @@
   "old": "        (Some(now), Some(before)) => now != before,\n",
   "new": "        (Some(_), Some(_)) => true,\n",
   "test": "cargo:flexweek-app:views_sheets_core:a_refused_next_or_save_is_said_aloud_once_per_refusal"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "a refused Save with every day unticked does not ask for focus",
+  "old": "        if self.series_days_now().is_empty() {\n            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n            self.step = self.step.map(|_| 1);\n            self.refuse(clock)?;\n",
+  "new": "        if self.series_days_now().is_empty() {\n            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n            self.step = self.step.map(|_| 1);\n",
+  "test": "cargo:flexweek-app:views_sheet_block:a_refused_save_with_every_day_unticked_sends_focus_to_the_days"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "Next checks the times before the days",
+  "old": "            if self.days.is_empty() {\n                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n            if let Some(problem) = self.time_problem(clock)? {\n                self.time_problem = problem;\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n",
+  "new": "            if let Some(problem) = self.time_problem(clock)? {\n                self.time_problem = problem;\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n            if self.days.is_empty() {\n                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n",
+  "test": "cargo:flexweek-app:views_sheet_block:no_days_and_a_bad_end_name_the_days_first_because_they_are_drawn_first"
+ },
+ {
+  "file": "engine/app/src/views/sheet_homework.rs",
+  "name": "a refused homework Save checks the title last",
+  "old": "        if let Some(words) = homework_title_problem(self.title.trim()) {\n",
+  "new": "        if let Some(words) = homework_title_problem(self.title.trim()).filter(|_| false) {\n",
+  "test": "cargo:flexweek-app:views_sheet_homework:a_refused_save_names_the_title_before_the_due_and_the_length"
  }
 ]

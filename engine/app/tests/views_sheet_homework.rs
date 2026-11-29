@@ -738,7 +738,10 @@ fn a_title_too_long_to_save_takes_the_sheet_back_to_what_even_with_a_bad_length(
     let form = shown(&draft, &world);
     assert_eq!(form["step"], 0);
     assert_eq!(form["focusField"], "title");
-    assert_eq!(form["focusNote"], "Keep the homework title under 80 characters.");
+    assert_eq!(
+        form["focusNote"],
+        "Keep the homework title under 80 characters."
+    );
 }
 
 #[test]
