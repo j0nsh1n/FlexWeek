@@ -427,10 +427,11 @@ impl Drafts {
     }
 
     /// What the window does when the service says a homework in the week was deleted on another device.
-    /// With no edit since the request began the week is read again at once, discarding the refused
-    /// changes. With one, nothing is discarded: the words say to save, and the read waits for that save.
+    /// With no edit since the request began, and none still unsaved from an earlier refusal, the week
+    /// is read again at once, discarding the refused changes. Otherwise nothing is discarded: the words
+    /// say to save, and the read waits for that save (or for the Reload action).
     fn homework_deleted(&mut self) -> (&'static str, bool) {
-        if self.edits == self.sent_edits {
+        if self.edits == self.sent_edits && !self.reload_after_save {
             return (words::HOMEWORK_DELETED, true);
         }
         self.reload_after_save = true;
@@ -1715,15 +1716,18 @@ impl Drafts {
             self.action.direction(),
             self.action.step().is_some(),
         );
-        // A rolled-back Undo already put the saved week back, so only a plain save has edits to keep.
-        if !refusal.roll_back && refusal.reload_words == Some(words::HOMEWORK_DELETED) {
+        // An edit made after the request began is not part of what the rollback would restore, so it
+        // keeps the draft (the Undo or Redo step still goes back on its stack).
+        let mut keep_draft = false;
+        if refusal.reload_words == Some(words::HOMEWORK_DELETED) {
             let (said, reload) = self.homework_deleted();
             if !reload {
                 refusal.failure.words = said.to_string();
                 refusal.reload_words = None;
+                keep_draft = true;
             }
         }
-        if refusal.roll_back {
+        if refusal.roll_back && !keep_draft {
             self.put("blocks", self.field("committed_blocks").clone());
             self.put("assignments", self.field("committed_assignments").clone());
             self.set_dirty_ids([]);

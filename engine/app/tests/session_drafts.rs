@@ -852,9 +852,8 @@ fn a_second_refusal_keeps_a_kept_edit_even_when_nothing_was_edited_since() {
 
     // A plan refused the same way keeps it too.
     desk.send(json!({ "cmd": "begin", "planning": true }));
-    let answer = desk.send(
-        json!({ "cmd": "drafts_refusal_reload", "status": 422, "message": DELETED }),
-    );
+    let answer =
+        desk.send(json!({ "cmd": "drafts_refusal_reload", "status": 422, "message": DELETED }));
     assert_eq!(answer["reload"], false);
     assert_eq!(answer["words"], DELETED_WHILE_EDITING);
 
