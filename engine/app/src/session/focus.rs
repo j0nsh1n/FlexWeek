@@ -20,6 +20,7 @@ const BREAK_ENDED: &str = "The break ended while FlexWeek was closed. Press Resu
 const SPOTIFY_MISSING: &str = "Focus started without Spotify. Add a link under Settings > Alerts.";
 const SPOTIFY_FAILED: &str = "Focus started without Spotify because the app didn't open.";
 const MORE_TIME: &str = "Choose how much more time it needs.";
+const BREAK_STARTED: &str = "Focus done, break started.";
 
 /// A shared null, since a borrowed `Value::Null` temporary would not live long enough.
 static NULL: Value = Value::Null;
@@ -204,6 +205,31 @@ pub fn elapsed_min(args: &Value) -> EngineResult<Value> {
     ))
 }
 
+/// Whole minutes of focus to name when the student ends the session: the work phase's own while it
+/// runs, and the work phase that just finished while its break runs (its minutes were credited when it
+/// ended, so this is for the words only). A break entered by skipping holds none. A state saved before
+/// the finished phase was recorded falls back to the phase's length. Same week rule as `elapsed_min`.
+/// Arguments: `focus`, `week_start`, `prefs`, `now_ms`.
+fn done_min(args: &Value) -> EngineResult<Value> {
+    let state = &args["focus"];
+    if state.is_null() {
+        return Ok(json!(0));
+    }
+    if state["phase"] == "work" {
+        return elapsed_min(args);
+    }
+    if state["phase"] != "break" && state["phase"] != "long_break" {
+        return Ok(json!(0));
+    }
+    if !truthy(&state["assignmentId"]) && state["weekStart"] != args["week_start"] {
+        return Ok(json!(0));
+    }
+    if let Some(kept) = state.get("doneMin").filter(|kept| !kept.is_null()) {
+        return Ok(json!(whole(kept).max(0)));
+    }
+    Ok(json!(timer::work_minutes(state, &args["prefs"])?))
+}
+
 /// What one tick of the clock means: `credit` (credits waited on a save, which is over, go in first) and
 /// `action`, one of `"none"`, `"ended"` (the running phase ran out) and `"changed"` (still running).
 /// Arguments: `focus`, `credits_waiting`, `busy`, `now_ms`.
@@ -238,7 +264,8 @@ pub fn advance_begin(args: &Value) -> EngineResult<Value> {
     Ok(json!({ "go": go, "credit": credit }))
 }
 
-/// Where the timer goes next. `state` is the new timer, `alert` the notice to tell, and `alert_first`
+/// Where the timer goes next. `state` is the new timer, `alert` the notice to tell, `say` (only when a
+/// finished work phase starts its break) the words for the snackbar, and `alert_first`
 /// says whether the notice goes out before the new timer is kept (a new phase) or after (the homework's
 /// session finished). `cycles` is present when a work phase was left. Arguments: `focus`, `completed`,
 /// `assignment_known` (the timer's homework is among the week's), `prefs`, `now_ms`.
@@ -265,8 +292,18 @@ pub fn advance_plan(args: &Value) -> EngineResult<Value> {
             "alert_first": false,
         }));
     }
+    // The minutes the break's Finish still names. A skipped phase was not credited, so it names none.
+    state["doneMin"] = if completed {
+        json!(timer::work_minutes(&state, prefs)?)
+    } else {
+        json!(0)
+    };
     let mut plan = entered(&state, timer::break_phase(cycles, prefs)?, prefs, now)?;
     plan["cycles"] = json!(cycles);
+    if completed {
+        // The chime may be off and the notice may be held back, so the break is also said in words.
+        plan["say"] = json!(BREAK_STARTED);
+    }
     Ok(plan)
 }
 
@@ -671,11 +708,12 @@ pub fn toggle_pause_decision(args: &Value) -> EngineResult<Value> {
 }
 
 /// Whether End session credits the minutes already worked. `minutes` is that count; `credit` is
-/// whether it is at least one. Arguments: `focus`, `week_start`, `prefs`, `now_ms`.
+/// whether it is at least one; `done` is the count the End question names, which also holds the work
+/// phase that just finished while its break runs. Arguments: `focus`, `week_start`, `prefs`, `now_ms`.
 pub fn end_early_decision(args: &Value) -> EngineResult<Value> {
     let minutes = elapsed_min(args)?;
     let credit = minutes.as_i64().is_some_and(|count| count > 0);
-    Ok(json!({ "credit": credit, "minutes": minutes }))
+    Ok(json!({ "credit": credit, "minutes": minutes, "done": done_min(args)? }))
 }
 
 /// Where one finished phase's minutes go while a save may be replacing the homework: `ignore`,

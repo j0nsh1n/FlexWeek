@@ -158,6 +158,15 @@ fn views_focus_end_question(
 }
 
 #[pyfunction]
+fn views_focus_ended_total(state: &str, assignments: &str) -> PyResult<String> {
+    guard(|| {
+        let state = parse_object_or_null(state, "state")?;
+        let assignments = parse_object_or_null(assignments, "assignments")?;
+        focus::ended_total(&state, &assignments).map_err(raise)
+    })
+}
+
+#[pyfunction]
 fn views_focus_refresh_open(open: bool, account_missing: bool) -> PyResult<bool> {
     guard(|| Ok(focus::refresh_open(open, account_missing)))
 }
@@ -251,6 +260,7 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         views_focus_note,
         views_focus_can_finish_homework,
         views_focus_end_question,
+        views_focus_ended_total,
         views_focus_refresh_open,
         views_focus_leave_step,
         views_focus_back_step,
