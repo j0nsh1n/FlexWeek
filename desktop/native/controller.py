@@ -1573,13 +1573,17 @@ class NativeSession(QObject):
         )
         if step["step"] == "preferences":
             sent = json.dumps(step["updates"])
-            self.save_preferences(
-                step["updates"], lambda kept: self._setup.retry_new_account_cutoff(sent, kept)
-            )
+            self.save_preferences(step["updates"], lambda kept: self._retry_new_account_cutoff(sent, kept))
         elif step["step"] == "windows":
             self.save_availability(step["protected"], step["day_cutoff"], step["work_windows"])
         elif step["step"] == "week":
             self.save()
+
+    def _retry_new_account_cutoff(self, sent: str, kept: bool) -> None:
+        # The busy flag has already dropped when a failed save reports, so nothing else would send the
+        # queued retry until the student's next answer.
+        if self._setup.retry_new_account_cutoff(sent, kept):
+            QTimer.singleShot(0, self, self.flush_setup)
 
     def set_setup_blocks(self, blocks: list[dict], edited: str = "keep") -> None:
         """School and activities as Setup now has them, from this week on, as one Undo step for this

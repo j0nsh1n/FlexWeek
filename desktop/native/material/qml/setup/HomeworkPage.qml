@@ -14,7 +14,9 @@ Column {
     property bool reduceMotion: false
     property bool highContrast: false
     property bool phone: false
-    spacing: 8
+    // The 10 PM note under the cards makes the pinned footer taller; 4 px between cards keeps the last
+    // row above it at 1280x800.
+    spacing: 4
 
     M3Palette { id: m3Palette; theme: page.theme }
 
@@ -42,7 +44,7 @@ Column {
         width: parent.width
         columns: width >= 440 ? 2 : 1
         columnSpacing: 12
-        rowSpacing: 8
+        rowSpacing: 4
         Repeater {
             model: bridge ? bridge.studyCards : []
             ChoiceCard {

@@ -177,6 +177,8 @@ def test_a_new_account_keeps_ten_pm_even_when_it_skips_the_school_step(
     bridge.setupSkip()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
     bridge.setStudyPreset("after_school")
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
     _finish(qapp, window, bridge)
     assert window.session.preferences["day_cutoff"] == "22:00"
 
@@ -190,6 +192,8 @@ def test_a_cutoff_chosen_in_setup_replaces_the_new_account_default(
     bridge.setupNext()
     wait_until(qapp, lambda: _step_saved(window, HOMEWORK))
     assert bridge.cutoffNote == ""
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
     _finish(qapp, window, bridge)
     assert window.session.preferences["day_cutoff"] == "21:00"
 
@@ -536,7 +540,8 @@ def test_signing_in_to_another_account_does_not_give_it_the_new_account_default(
     create(qapp, window, "just_registered")
     window.session.login("older_account", PASSWORD)
     wait_until(qapp, lambda: (window.session.account or {}).get("username") == "older_account")
-    wait_until(qapp, lambda: bridge.phase == "setup")
+    # The recovery page of the registration is still up, so older_account's Setup opens once it is closed.
+    through_recovery(qapp, window)
     settle(qapp, window)
     assert (window.session.preferences or {}).get("day_cutoff") is None
     assert bridge.cutoff == ""
@@ -555,6 +560,8 @@ def test_a_new_account_default_that_failed_to_save_is_sent_again(
     settle(qapp, window)
     bridge.setupSkip()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
     _finish(qapp, window, bridge)
     assert (window.session.preferences or {}).get("day_cutoff") == "22:00"
 
