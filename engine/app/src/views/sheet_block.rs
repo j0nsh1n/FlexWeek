@@ -458,13 +458,13 @@ impl BlockDraft {
             return Ok(false);
         }
         if self.step == Some(1) {
-            if let Some(problem) = self.time_problem(clock)? {
-                self.time_problem = problem;
+            if self.days.is_empty() {
+                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
                 self.refuse(clock)?;
                 return Ok(false);
             }
-            if self.days.is_empty() {
-                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
+            if let Some(problem) = self.time_problem(clock)? {
+                self.time_problem = problem;
                 self.refuse(clock)?;
                 return Ok(false);
             }
@@ -485,6 +485,12 @@ impl BlockDraft {
         if python_strip(&self.title).is_empty() {
             self.title_problem = BLOCK_TITLE_PROBLEM.to_string();
             self.step = self.step.map(|_| 0);
+            self.refuse(clock)?;
+            return Ok(None);
+        }
+        if self.series_days_now().is_empty() {
+            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
+            self.step = self.step.map(|_| 1);
             self.refuse(clock)?;
             return Ok(None);
         }
@@ -536,15 +542,6 @@ impl BlockDraft {
             let mut days = series_days.clone();
             days.sort();
             made.insert("days".into(), json!(days));
-        }
-        let empty = made
-            .get("days")
-            .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty);
-        if empty {
-            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
-            self.step = self.step.map(|_| 1);
-            return Ok(None);
         }
         if made.contains_key("removed_days") {
             let ticked = made.get("days").cloned().unwrap_or_else(|| json!([]));

@@ -151,18 +151,21 @@ fn classify_homework_problem(map: &Map<String, Value>) -> (String, String) {
 
 fn title_problem(map: &Map<String, Value>) -> Option<&'static str> {
     match map.get("title") {
-        Some(Value::String(text)) => {
-            let count = text.chars().count();
-            if count > 80 {
-                // Schema max_length runs before the blank-title validator, so >80 spaces is too long.
-                Some(HOMEWORK_TITLE_LONG)
-            } else if count < 1 || python_strip(text).is_empty() {
-                Some(HOMEWORK_TITLE_EMPTY)
-            } else {
-                None
-            }
-        }
+        Some(Value::String(text)) => homework_title_problem(text),
         _ => Some(HOMEWORK_TITLE_EMPTY),
+    }
+}
+
+/// The words for a homework title the sheet cannot save, or None when it can.
+pub fn homework_title_problem(text: &str) -> Option<&'static str> {
+    let count = text.chars().count();
+    if count > 80 {
+        // Schema max_length runs before the blank-title validator, so >80 spaces is too long.
+        Some(HOMEWORK_TITLE_LONG)
+    } else if count < 1 || python_strip(text).is_empty() {
+        Some(HOMEWORK_TITLE_EMPTY)
+    } else {
+        None
     }
 }
 

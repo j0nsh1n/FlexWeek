@@ -22,7 +22,7 @@ use flexweek_engine::time::{SLOT_MIN, hhmm_to_minutes};
 use flexweek_engine::{EngineError, EngineResult};
 use serde_json::{Map, Value, json};
 
-use crate::session::sheet_check::homework_sheet_problem;
+use crate::session::sheet_check::{homework_sheet_problem, homework_title_problem};
 use crate::session::views::today_column;
 use crate::views::hours::drag_step;
 use crate::views::sheet_rules::{
@@ -910,6 +910,12 @@ impl HomeworkDraft {
     /// the problem is the one the sheet goes back to.
     pub fn candidate(&mut self, env: &Env) -> EngineResult<Option<Value>> {
         // The checks follow the order the fields are drawn, so the first bad field is the one named.
+        if let Some(words) = homework_title_problem(self.title.trim()) {
+            self.title_problem = words.to_string();
+            self.show_step(0);
+            self.refuse();
+            return Ok(None);
+        }
         if self.due_passed() {
             self.due_problem = DUE_PASSED.to_string();
             self.show_step(1);
@@ -975,13 +981,8 @@ impl HomeworkDraft {
             made.insert("fixed_at".into(), pinned);
         }
         let made = Value::Object(made);
-        if let Some((field, message)) = homework_sheet_problem(&made) {
-            if field == "title" {
-                self.title_problem = message;
-                self.show_step(0);
-            } else {
-                self.error = message;
-            }
+        if let Some((_, message)) = homework_sheet_problem(&made) {
+            self.error = message;
             self.refuse();
             return Ok(None);
         }

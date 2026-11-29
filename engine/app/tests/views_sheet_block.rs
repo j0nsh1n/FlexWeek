@@ -386,6 +386,56 @@ fn a_refused_save_names_the_first_bad_field_in_the_order_they_are_drawn() {
 }
 
 #[test]
+fn a_refused_save_with_every_day_unticked_sends_focus_to_the_days() {
+    let clock = clock();
+    let mut draft = open_existing(
+        locked("soccer", "Soccer practice", "16:00", 90, &[1], "sport"),
+        None,
+        &clock,
+    );
+    draft.toggle_day(&json!(1)).expect("day off");
+    assert!(draft.candidate(&clock).expect("candidate").is_none());
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "days");
+    assert_eq!(text(&form, "focusNote"), "Tick at least one day.");
+    assert_eq!(form["focusSeq"], json!(1));
+    assert_eq!(form["blocked"], json!(true));
+}
+
+#[test]
+fn no_days_and_a_bad_end_name_the_days_first_because_they_are_drawn_first() {
+    let clock = clock();
+    let mut draft = on_when_step(&clock, "Piano");
+    draft.toggle_day(&json!(1)).expect("day off");
+    draft.set("end", &json!(15 * 60)).expect("end");
+    assert!(!draft.advance(&clock).expect("advance"));
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "days");
+    assert_eq!(text(&form, "focusNote"), "Tick at least one day.");
+
+    let mut saved = open_existing(
+        locked("soccer", "Soccer practice", "16:00", 90, &[1], "sport"),
+        None,
+        &clock,
+    );
+    saved.toggle_day(&json!(1)).expect("day off");
+    saved.set("end", &json!(16 * 60)).expect("end");
+    assert!(saved.candidate(&clock).expect("candidate").is_none());
+    assert_eq!(text(&form_of(&saved, &clock), "focusField"), "days");
+}
+
+#[test]
+fn a_bad_until_and_a_bad_end_name_the_until_first_because_it_is_drawn_first() {
+    let (mut draft, clock) = open_guitar("17:00", "17:00");
+    draft.set("until", &json!("2026-11-01")).expect("until");
+    draft.set("end", &json!(17 * 60)).expect("end");
+    assert!(draft.candidate(&clock).expect("candidate").is_none());
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "until");
+    assert!(!text(&form, "untilProblem").is_empty());
+}
+
+#[test]
 fn the_steps_refuse_a_blank_title_and_then_finish() {
     let clock = clock();
     let mut draft = open_new(&clock, 1, "16:00", Some("extra"), None);
