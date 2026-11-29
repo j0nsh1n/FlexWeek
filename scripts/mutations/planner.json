@@ -187,5 +187,40 @@
   "old": "        if remaining == 0 {\n            continue;\n        }\n        let Value::Object(fields) = assignment else {",
   "new": "        if remaining == 0 && !overdue {\n            continue;\n        }\n        let Value::Object(fields) = assignment else {",
   "test": "cargo:flexweek-app:session_unfinished:an_overdue_item_that_has_a_slot_is_no_longer_overdue"
+ },
+ {
+  "file": "engine/app/src/session/plan.rs",
+  "name": "an earlier week's open session is brought in on top of the work named first",
+  "old": "        let movable = homework_not_named(input.blocks, input.assignments, input.only);\n",
+  "new": "        let movable = input.assignments.clone();\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:an_hour_left_in_an_earlier_week_is_planned_once_not_twice"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a too short overdue item stops the rest of the week from being planned",
+  "old": "        if input.with_rest {\n            return Ok(UnfinishedPlan::RestOnly { say: words, blocks });\n",
+  "new": "        if false && input.with_rest {\n            return Ok(UnfinishedPlan::RestOnly { say: words, blocks });\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_small_overdue_item_does_not_stop_the_rest_of_the_week_from_being_planned"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a session the student pinned in the future is moved by Plan into this week",
+  "old": "    if truthy(block.get(\"pinned\")) {\n        return Ok(true);\n    }\n    match now_floor {",
+  "new": "    if false && truthy(block.get(\"pinned\")) {\n        return Ok(true);\n    }\n    match now_floor {",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_session_pinned_in_the_future_is_not_moved_and_only_the_uncovered_minutes_are_planned"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a session already under way is moved by Plan into this week",
+  "old": "        Some(floor) => planning::session_begun(block, floor).map_err(|err| err.message),\n",
+  "new": "        Some(_) => Ok(false),\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_session_already_under_way_is_not_moved"
+ },
+ {
+  "file": "engine/app/src/session/plan_flow.rs",
+  "name": "a plan that changed the week offers no Undo",
+  "old": "            plan: changed && !(input.join && input.only_is_some),\n",
+  "new": "            plan: false && changed && !(input.join && input.only_is_some),\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:plan_into_this_week_that_placed_something_offers_undo"
  }
 ]

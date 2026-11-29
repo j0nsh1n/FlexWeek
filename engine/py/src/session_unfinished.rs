@@ -30,6 +30,14 @@ fn req_str<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<&'a str> {
     }
 }
 
+fn req_bool(map: &Map<String, Value>, key: &str) -> PyResult<bool> {
+    match map.get(key) {
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err(PyTypeError::new_err(format!("{key} must be a boolean"))),
+        None => Err(PyValueError::new_err(format!("missing {key}"))),
+    }
+}
+
 fn req_i64(map: &Map<String, Value>, key: &str) -> PyResult<i64> {
     match map.get(key) {
         Some(value) => value
@@ -222,6 +230,7 @@ fn session_plan_unfinished(args: &str) -> PyResult<String> {
             assignments_basis: req_object_list(&map, "assignments_basis")?,
             assignment_ids: &assignment_ids,
             now: req_clock(&map, "now")?,
+            with_rest: req_bool(&map, "with_rest")?,
         };
         let mut id_iter = new_ids.into_iter();
         let plan = plan_unfinished(input, &mut id_iter).map_err(PyValueError::new_err)?;

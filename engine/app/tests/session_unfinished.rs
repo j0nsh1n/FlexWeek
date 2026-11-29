@@ -636,6 +636,7 @@ fn plan_unfinished_separates_ordinary_and_overdue_targets_and_omits_pinned_past(
                 "math".to_string(),
             ],
             now: ClockNow::at("2026-09-26", 10, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -671,6 +672,7 @@ fn plan_unfinished_separates_ordinary_and_overdue_targets_and_omits_pinned_past(
             assert_eq!(fresh_math["days"], json!([5, 6]));
         }
         UnfinishedPlan::Say(words) => panic!("expected Ready plan, got: {words}"),
+        UnfinishedPlan::RestOnly { .. } => panic!("the rest was not asked for"),
     }
 }
 
@@ -698,6 +700,7 @@ fn plan_unfinished_handles_week_over_under_grid_already_has_time_and_duplicate_i
                 second: 1,
                 microsecond: 0,
             },
+            with_rest: false,
         },
         &mut ids,
     )
@@ -720,6 +723,7 @@ fn plan_unfinished_handles_week_over_under_grid_already_has_time_and_duplicate_i
             assignments_basis: &short_blocks,
             assignment_ids: &["essay".to_string()],
             now: ClockNow::at(WEEK, 8, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -742,6 +746,7 @@ fn plan_unfinished_handles_week_over_under_grid_already_has_time_and_duplicate_i
             assignments_basis: &full_blocks,
             assignment_ids: &["essay".to_string()],
             now: ClockNow::at(WEEK, 8, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -761,6 +766,7 @@ fn plan_unfinished_handles_week_over_under_grid_already_has_time_and_duplicate_i
             assignments_basis: &[],
             assignment_ids: &["bio".to_string(), "bio".to_string()],
             now: ClockNow::at("2026-09-26", 10, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -778,6 +784,7 @@ fn plan_unfinished_handles_week_over_under_grid_already_has_time_and_duplicate_i
             assert_eq!(overdue_targets, vec!["once-1"]);
         }
         UnfinishedPlan::Say(words) => panic!("expected Ready, got: {words}"),
+        UnfinishedPlan::RestOnly { .. } => panic!("the rest was not asked for"),
     }
 }
 
@@ -838,6 +845,7 @@ fn invalid_clock_stored_parts_or_exhausted_ids_are_refused() {
                 assignments_basis: &[],
                 assignment_ids: &["bio".to_string()],
                 now: ClockNow::at("2026-09-26", 10, 0),
+                with_rest: false,
             },
             &mut empty_ids,
         )
@@ -874,6 +882,7 @@ fn a_clock_past_the_last_deadline_year_still_counts_and_plans() {
             assignments_basis: &[],
             assignment_ids: &["late".to_string()],
             now: ClockNow::at("2100-01-01", 9, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -888,6 +897,7 @@ fn a_clock_past_the_last_deadline_year_still_counts_and_plans() {
             assert_eq!(overdue_targets, vec!["new-1"]);
         }
         UnfinishedPlan::Say(words) => panic!("expected Ready, got: {words}"),
+        UnfinishedPlan::RestOnly { .. } => panic!("the rest was not asked for"),
     }
 
     // A deadline past 2099 stays refused.
@@ -942,6 +952,7 @@ fn a_block_without_a_text_id_is_refused_before_any_date_branch() {
             assignments_basis: &[],
             assignment_ids: &[],
             now: ClockNow::at(WEEK, 9, 0),
+            with_rest: false,
         },
         &mut ids,
     );
@@ -1207,6 +1218,7 @@ fn unfinished_preview_refuses_week_start_outside_save_range() {
                 assignments_basis: &[],
                 assignment_ids: &["essay".to_string()],
                 now: ClockNow::at("2000-01-01", 9, 0),
+                with_rest: false,
             },
             &mut ids,
         )
@@ -1284,6 +1296,7 @@ fn unfinished_preview_refuses_week_start_outside_save_range() {
             assignments_basis: &[],
             assignment_ids: &["essay".to_string()],
             now: ClockNow::at("2000-01-01", 9, 0),
+            with_rest: false,
         },
         &mut ids,
     )
@@ -1305,6 +1318,7 @@ fn unfinished_preview_refuses_week_start_outside_save_range() {
         UnfinishedPlan::Say(words) => {
             panic!("1999-12-27 is a savable week start, got: {words}")
         }
+        UnfinishedPlan::RestOnly { .. } => panic!("the rest was not asked for"),
     }
 }
 
@@ -1464,4 +1478,87 @@ fn an_overdue_item_whose_only_slot_has_passed_is_still_overdue() {
         assert_eq!(items.len(), 1, "{block:?}");
         assert_eq!(items[0]["remaining_min"], 60);
     }
+}
+
+#[test]
+fn with_the_rest_a_too_short_item_says_so_and_planning_goes_on() {
+    let assignments = map_of(vec![assignment(
+        "essay",
+        "History essay",
+        "2026-09-26T23:59",
+        60,
+    )]);
+    let blocks = vec![pinned(hw_block("b-essay", "essay", 4, Some("15:00"), 50))];
+    let plan = |with_rest: bool| {
+        plan_unfinished(
+            UnfinishedPlanInput {
+                week_start: WEEK,
+                blocks: &blocks,
+                assignments: &assignments,
+                assignments_basis: &blocks,
+                assignment_ids: &["essay".to_string()],
+                now: ClockNow::at(WEEK, 8, 0),
+                with_rest,
+            },
+            &mut std::iter::empty(),
+        )
+        .unwrap()
+    };
+    let words = "History essay has 10 min left. Plan needs at least 15 minutes.";
+    // Alone, the words end it; the window must not run Plan after them.
+    assert_eq!(plan(false).to_json()["go_on"], json!(false));
+    let with_rest = plan(true);
+    assert_eq!(
+        with_rest,
+        UnfinishedPlan::RestOnly {
+            say: words.to_string(),
+            blocks: blocks.clone()
+        }
+    );
+    let json = with_rest.to_json();
+    assert_eq!(
+        (
+            &json["say"],
+            &json["go_on"],
+            &json["targets"],
+            &json["made"]
+        ),
+        (&json!(words), &json!(true), &json!([]), &json!([]))
+    );
+}
+
+#[test]
+fn a_future_session_the_student_pinned_is_not_a_solve_target_for_overdue_work() {
+    // 90 minutes due Monday morning, clock Monday 10:00: an hour pinned on Wednesday, 30 minutes with no slot.
+    let mut essay = assignment("essay", "History essay", "2026-09-21T09:00", 90);
+    essay["planned_min"] = json!(60);
+    essay["unplanned_min"] = json!(30);
+    let assignments = map_of(vec![essay]);
+    let blocks = vec![pinned(hw_block("b-wed", "essay", 2, Some("15:00"), 60))];
+    let mut ids = ["new-1"].into_iter().map(str::to_string);
+    let plan = plan_unfinished(
+        UnfinishedPlanInput {
+            week_start: WEEK,
+            blocks: &blocks,
+            assignments: &assignments,
+            assignments_basis: &blocks,
+            assignment_ids: &["essay".to_string()],
+            now: ClockNow::at(WEEK, 10, 0),
+            with_rest: false,
+        },
+        &mut ids,
+    )
+    .unwrap();
+    let UnfinishedPlan::Ready {
+        made,
+        overdue_targets,
+        ..
+    } = plan
+    else {
+        panic!("{plan:?}");
+    };
+    assert_eq!(
+        (made, overdue_targets),
+        (vec!["new-1".to_string()], vec!["new-1".to_string()])
+    );
 }

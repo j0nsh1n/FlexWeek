@@ -5,6 +5,7 @@
 use flexweek_app::session::plan::{
     PlanAnswerInput, PlanClock, PlanInput, PlanPreparation, apply_plan_answer, prepare_plan,
 };
+use flexweek_app::session::plan_flow::{PlanFlow, SolveCommitInput};
 use flexweek_app::session::unfinished::{
     ClockNow, UnfinishedInput, UnfinishedPlan, UnfinishedPlanInput, plan_unfinished,
     unfinished_items,
@@ -95,21 +96,41 @@ fn unfinished(scene: &Scene, blocks: &[Value]) -> Vec<Value> {
     .unwrap()
 }
 
+/// What "Plan into this week" leaves behind, as the window sees it.
+struct Outcome {
+    blocks: Vec<Value>,
+    /// The plan changed the week, so it is saved and Undo is offered.
+    changed: bool,
+    undo_offered: bool,
+    /// Writes to earlier saved weeks.
+    prior_updates: Vec<Value>,
+    /// Words said before the rest of the week was planned.
+    said: Option<String>,
+}
+
+/// Where the earlier saved weeks stand when the plan runs.
+#[derive(Default)]
+struct Earlier {
+    weeks: Map<String, Value>,
+}
+
 /// "Plan into this week" as the window runs it: prepare the left-over sessions, then solve. `rest` says
-/// whether the rest of the week is planned too.
-fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> {
-    let items = unfinished(scene, held);
-    let ids: Vec<String> = items
-        .iter()
-        .map(|item| item["id"].as_str().unwrap().to_string())
-        .collect();
+/// whether the rest of the week is planned too. `ids` names the work; `None` is what Before planning lists.
+fn run(
+    scene: &Scene,
+    held: &[Value],
+    rest: bool,
+    ids: Option<Vec<String>>,
+    earlier: &Earlier,
+) -> Outcome {
+    let ids: Vec<String> = ids.unwrap_or_else(|| {
+        unfinished(scene, held)
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_string())
+            .collect()
+    });
     let mut fresh = (1..).map(|n| format!("fresh-{n}"));
-    let UnfinishedPlan::Ready {
-        blocks,
-        made,
-        ordinary_targets,
-        overdue_targets,
-    } = plan_unfinished(
+    let (blocks, made, overdue_targets, only, said) = match plan_unfinished(
         UnfinishedPlanInput {
             week_start: WEEK,
             blocks: held,
@@ -117,27 +138,38 @@ fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> 
             assignments_basis: held,
             assignment_ids: &ids,
             now: ClockNow::at(TODAY, 15, 0),
+            with_rest: rest,
         },
         &mut fresh,
     )
     .unwrap()
-    else {
-        panic!("nothing prepared");
+    {
+        UnfinishedPlan::Ready {
+            blocks,
+            made,
+            ordinary_targets,
+            overdue_targets,
+        } => {
+            let only: Vec<String> = ordinary_targets
+                .iter()
+                .chain(&overdue_targets)
+                .cloned()
+                .collect();
+            (blocks, made, overdue_targets, only, None)
+        }
+        UnfinishedPlan::RestOnly { say, blocks } => {
+            (blocks, Vec::new(), Vec::new(), Vec::new(), Some(say))
+        }
+        UnfinishedPlan::Say(words) => panic!("stopped before planning the rest: {words}"),
     };
-    let only: Vec<String> = ordinary_targets
-        .iter()
-        .chain(&overdue_targets)
-        .cloned()
-        .collect();
-    let prepared_weeks = Map::new();
     let split_whole: Vec<String> = Vec::new();
-    let saved_weeks: Vec<String> = Vec::new();
+    let saved_weeks: Vec<String> = earlier.weeks.keys().cloned().collect();
     let PlanPreparation::Ready {
         body,
         targets,
         shares,
         week,
-        ..
+        prior_updates,
     } = prepare_plan(PlanInput {
         planning: false,
         conflict: false,
@@ -153,7 +185,7 @@ fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> 
         everything: false,
         only: Some(&only),
         earliest_first: false,
-        prepared_weeks: Some(&prepared_weeks),
+        prepared_weeks: Some(&earlier.weeks),
         overdue: Some(&overdue_targets),
         with_rest: rest,
     })
@@ -165,7 +197,7 @@ fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> 
     let trace = plan(&scene.db.path, scene.user, &body, &start_clock).unwrap();
     let needs_time = Map::new();
     let mut chunk = (1..).map(|n| format!("chunk-{n}"));
-    apply_plan_answer(
+    let answer = apply_plan_answer(
         PlanAnswerInput {
             original_blocks: &blocks,
             source_week: &week,
@@ -184,8 +216,34 @@ fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> 
         },
         || chunk.next().unwrap(),
     )
-    .unwrap()
-    .blocks
+    .unwrap();
+    let commit = PlanFlow::default()
+        .solve_apply_commit(&SolveCommitInput {
+            needs_time: Value::Object(answer.needs_time.clone()),
+            split_note: json!(answer.split_note),
+            changed: answer.changed,
+            placed_note: answer.placed_note.clone(),
+            placed_where: json!(answer.placed_where),
+            dirty: true,
+            dirty_assignments: &[],
+            prior_updates: json!(prior_updates),
+            targets: &targets,
+            join: false,
+            only_is_some: true,
+            step_id: "step-1".into(),
+        })
+        .unwrap();
+    Outcome {
+        blocks: answer.blocks,
+        changed: answer.changed,
+        undo_offered: commit.plan,
+        prior_updates,
+        said,
+    }
+}
+
+fn plan_into_this_week(scene: &Scene, held: &[Value], rest: bool) -> Vec<Value> {
+    run(scene, held, rest, None, &Earlier::default()).blocks
 }
 
 fn placed_ids(blocks: &[Value]) -> Vec<String> {
@@ -245,4 +303,130 @@ fn a_session_pinned_in_the_past_stays_and_the_rest_of_the_week_is_still_planned(
         (Some("09:00"), Some(true))
     );
     assert_eq!(placed_ids(&blocks), vec!["late", "tue", "wed"]);
+}
+
+fn duration_of(blocks: &[Value], assignment: &str) -> i64 {
+    blocks
+        .iter()
+        .filter(|block| block["assignment_id"] == assignment)
+        .map(|block| block["duration_min"].as_i64().unwrap_or(0))
+        .sum()
+}
+
+fn hand_block(
+    id: &str,
+    assignment: &str,
+    day: i64,
+    start: &str,
+    minutes: i64,
+    pinned: bool,
+) -> Value {
+    json!({
+        "id": id, "title": assignment, "kind": "flexible", "assignment_id": assignment,
+        "days": [day], "start": start, "duration_min": minutes, "pinned": pinned, "completed": false,
+        "priority": 3, "energy": "medium",
+    })
+}
+
+#[test]
+fn an_hour_left_in_an_earlier_week_is_planned_once_not_twice() {
+    // The Lab report is due Wednesday and its only hour is still waiting in the week before. Plan into this
+    // week gives it one new session for that hour; the waiting one stays where it was.
+    let mut scene = scene("j36r2-double");
+    let mut lab = homework("lab", "Lab report", "2026-09-23T23:59", 60);
+    save_homework(&scene.db.path, scene.user, "lab", &lab).unwrap();
+    lab = as_held(lab);
+    lab["session_weeks"] = json!(["2026-09-14"]);
+    scene.assignments.insert("lab".into(), lab);
+    let mut earlier = Earlier::default();
+    earlier.weeks.insert(
+        "2026-09-14".into(),
+        json!({
+            "blocks": [{
+                "id": "old", "title": "Lab report", "kind": "flexible", "assignment_id": "lab",
+                "days": [4], "duration_min": 60, "completed": false, "priority": 3, "energy": "medium",
+            }],
+            "revision": 0,
+        }),
+    );
+    let outcome = run(&scene, &[], true, Some(vec!["lab".into()]), &earlier);
+    assert_eq!(
+        duration_of(&outcome.blocks, "lab"),
+        60,
+        "one hour of work, not two: {:?}",
+        outcome.blocks
+    );
+    assert!(
+        outcome.prior_updates.is_empty(),
+        "the hour in the earlier week stays where it was: {:?}",
+        outcome.prior_updates
+    );
+}
+
+#[test]
+fn a_small_overdue_item_does_not_stop_the_rest_of_the_week_from_being_planned() {
+    // The essay has 5 minutes left, too little to plan. The Tuesday and Wednesday homework still are.
+    let mut scene = scene("j36r2-small");
+    scene.assignments.get_mut("late").unwrap()["focus_minutes"] = json!(25);
+    let outcome = run(&scene, &[], true, None, &Earlier::default());
+    assert_eq!(placed_ids(&outcome.blocks), vec!["tue", "wed"]);
+    assert!(
+        outcome
+            .said
+            .as_deref()
+            .is_some_and(|words| words.contains("5 min left")),
+        "the small item is still named: {:?}",
+        outcome.said
+    );
+}
+
+#[test]
+fn a_session_pinned_in_the_future_is_not_moved_and_only_the_uncovered_minutes_are_planned() {
+    // 90 minutes of essay: an hour pinned by hand on Wednesday 15:00, 30 minutes with no slot.
+    let mut scene = scene("j36r2-pinned-future");
+    scene.assignments.get_mut("late").unwrap()["estimate_min"] = json!(90);
+    scene.assignments.get_mut("late").unwrap()["unplanned_min"] = json!(30);
+    scene.assignments.get_mut("late").unwrap()["planned_min"] = json!(60);
+    let pinned = hand_block("pin-future", "late", 2, "15:00", 60, true);
+    for rest in [false, true] {
+        let blocks = plan_into_this_week(&scene, std::slice::from_ref(&pinned), rest);
+        let kept = blocks
+            .iter()
+            .find(|block| block["id"] == "pin-future")
+            .unwrap();
+        assert_eq!(
+            (
+                kept["days"].clone(),
+                kept["start"].as_str(),
+                kept["pinned"].as_bool()
+            ),
+            (json!([2]), Some("15:00"), Some(true)),
+            "rest={rest}: {kept:?}"
+        );
+        assert_eq!(duration_of(&blocks, "late"), 90, "rest={rest}: {blocks:?}");
+    }
+}
+
+#[test]
+fn a_session_already_under_way_is_not_moved() {
+    // 14:30 to 15:30 on Monday, the clock at 15:00: begun, so it stays even though it is not pinned.
+    let mut scene = scene("j36r2-begun");
+    scene.assignments.get_mut("late").unwrap()["estimate_min"] = json!(90);
+    scene.assignments.get_mut("late").unwrap()["unplanned_min"] = json!(30);
+    scene.assignments.get_mut("late").unwrap()["planned_min"] = json!(60);
+    let begun = hand_block("begun", "late", 0, "14:30", 60, false);
+    let blocks = plan_into_this_week(&scene, std::slice::from_ref(&begun), true);
+    let kept = blocks.iter().find(|block| block["id"] == "begun").unwrap();
+    assert_eq!(kept["start"].as_str(), Some("14:30"), "{kept:?}");
+}
+
+#[test]
+fn plan_into_this_week_that_placed_something_offers_undo() {
+    let scene = scene("j36r2-undo");
+    let outcome = run(&scene, &[], true, None, &Earlier::default());
+    assert!(outcome.changed, "the week changed");
+    assert!(
+        outcome.undo_offered,
+        "Undo is offered after a plan that placed something"
+    );
 }

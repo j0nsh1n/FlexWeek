@@ -525,13 +525,12 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
     }
 
     let (planning_blocks, prior_updates) = if whole_week {
-        let moved = planning::move_earlier_homework(
-            input.blocks,
-            &prior_input,
-            input.assignments,
-            input.week_start,
-        )
-        .map_err(|error| error.message)?;
+        // Work named first already has its session for the time it still needs; bringing the earlier
+        // week's open session in as well would count that time twice.
+        let movable = homework_not_named(input.blocks, input.assignments, input.only);
+        let moved =
+            planning::move_earlier_homework(input.blocks, &prior_input, &movable, input.week_start)
+                .map_err(|error| error.message)?;
         let blocks = moved
             .get("blocks")
             .and_then(Value::as_array)
@@ -735,6 +734,28 @@ pub fn prepare_plan(input: PlanInput<'_>) -> Result<PlanPreparation, String> {
         shares,
         week,
     })
+}
+
+/// The homework whose open sessions an earlier week may still hand over: all of it except what `only`
+/// names.
+fn homework_not_named(
+    blocks: &[Value],
+    assignments: &Map<String, Value>,
+    only: Option<&[String]>,
+) -> Map<String, Value> {
+    let Some(only) = only else {
+        return assignments.clone();
+    };
+    let named: HashSet<&str> = blocks
+        .iter()
+        .filter(|block| block_id(block).is_some_and(|id| only.iter().any(|name| name == id)))
+        .filter_map(|block| block.get("assignment_id").and_then(Value::as_str))
+        .collect();
+    assignments
+        .iter()
+        .filter(|(id, _)| !named.contains(id.as_str()))
+        .map(|(id, item)| (id.clone(), item.clone()))
+        .collect()
 }
 
 fn dump_blocks(blocks: &[Value]) -> Result<Vec<Value>, String> {
