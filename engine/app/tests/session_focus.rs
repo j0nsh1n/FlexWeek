@@ -2593,3 +2593,19 @@ fn a_break_saved_before_minutes_done_were_kept_names_none_when_no_cycle_complete
     assert_eq!(decision["action"], "active");
     assert_eq!(end_early_at(&decision["state"], 3_000)["done"], 0);
 }
+
+#[test]
+fn a_finished_homework_phase_after_a_skipped_one_names_its_minutes_in_the_break() {
+    // A skipped first phase leaves no minutes; the next one runs to the end on the homework.
+    let skipped = plan(&work_timer(true), false, true, &json!({}));
+    let mut second = skipped["state"].clone();
+    second["phase"] = json!("work");
+    second["running"] = json!(true);
+    let ended = plan(&second, true, true, &json!({}));
+    assert_eq!(ended["state"]["phase"], "ended");
+    let rest = call(
+        focus::take_break_plan,
+        json!({ "focus": ended["state"], "focus_busy": false, "prefs": {}, "now_ms": 2_000 }),
+    );
+    assert_eq!(end_early_at(&rest["state"], 3_000)["done"], 30);
+}

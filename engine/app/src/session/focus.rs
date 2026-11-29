@@ -283,6 +283,13 @@ pub fn advance_plan(args: &Value) -> EngineResult<Value> {
         .checked_add(i64::from(completed))
         .ok_or_else(|| EngineError::value("cycles is too large"))?;
     state["cycles"] = json!(cycles);
+    // The minutes the break's Finish still names, set before a homework's session ends too, since
+    // Take a break leads from there into the break. A skipped phase was not credited, so it names none.
+    state["doneMin"] = if completed {
+        json!(timer::work_minutes(&state, prefs)?)
+    } else {
+        json!(0)
+    };
     if completed && truthy(&state["assignmentId"]) && truthy(&args["assignment_known"]) {
         state["phase"] = json!("ended");
         state["running"] = json!(false);
@@ -295,12 +302,6 @@ pub fn advance_plan(args: &Value) -> EngineResult<Value> {
             "alert_first": false,
         }));
     }
-    // The minutes the break's Finish still names. A skipped phase was not credited, so it names none.
-    state["doneMin"] = if completed {
-        json!(timer::work_minutes(&state, prefs)?)
-    } else {
-        json!(0)
-    };
     let mut plan = entered(&state, timer::break_phase(cycles, prefs)?, prefs, now)?;
     plan["cycles"] = json!(cycles);
     if completed {

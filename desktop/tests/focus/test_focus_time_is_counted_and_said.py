@@ -184,6 +184,8 @@ def test_the_ended_buttons_wrap_inside_the_screen_at_large_text(
     window = material_focus_window
     only = homework(qapp, window, "essay9", 1)[0]
     root, _focus = _open_focus(qapp, window)
+    # The narrowest window FlexWeek allows, with the largest text, so the buttons cannot fit on one line.
+    window.resize(800, 700)
     window._material_page.bridge._settings_bridge.setTextSize("larger")
     pump(qapp)
     assert start(window, only)
@@ -194,6 +196,10 @@ def test_the_ended_buttons_wrap_inside_the_screen_at_large_text(
     buttons = [qml(root, name) for name in names]
     assert all(button.property("visible") is True for button in buttons)
     width = float(actions.property("width"))
+    if float(actions.property("natural")) <= width + 1:
+        pytest.fail("the buttons fit on one line here, so this setup no longer shows wrapping")
+    # They wrapped: not every button is on the first line.
+    assert max(float(b.property("y")) for b in buttons) > min(float(b.property("y")) for b in buttons)
     # Every button lies inside the row, and the row stays inside the screen's column.
     assert all(float(b.property("x")) + float(b.property("width")) <= width + 1 for b in buttons)
     assert width <= float(qml(root, "materialFocus").property("width")) - 48 + 1
