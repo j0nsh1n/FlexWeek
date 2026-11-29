@@ -299,11 +299,90 @@ fn an_end_before_the_start_names_the_start() {
     let mut draft = open_new(&clock, 0, "15:00", Some("extra"), None);
     draft.set("end", &json!(15 * 60)).expect("end");
     let form = form_of(&draft, &clock);
-    assert_eq!(form["durationIsProblem"], json!(true));
     assert_eq!(
-        text(&form, "durationLine"),
+        text(&form, "endProblem"),
         "End needs to be later than Start (15:00)."
     );
+    assert_eq!(text(&form, "durationLine"), "");
+    assert!(form.get("timeProblem").is_none());
+    assert!(form.get("durationIsProblem").is_none());
+}
+
+fn on_when_step(clock: &SheetClock, title: &str) -> BlockDraft {
+    let mut draft = open_new(clock, 1, "15:00", Some("extra"), None);
+    draft.set("title", &json!(title)).expect("title");
+    assert!(!draft.advance(clock).expect("to when"));
+    assert_eq!(form_of(&draft, clock)["step"], json!(1));
+    draft
+}
+
+#[test]
+fn a_refused_next_on_a_bad_end_sends_focus_to_end() {
+    let clock = clock();
+    let mut draft = on_when_step(&clock, "Piano");
+    draft.set("end", &json!(15 * 60)).expect("end");
+    assert!(!draft.advance(&clock).expect("advance"));
+    let form = form_of(&draft, &clock);
+    assert_eq!(form["step"], json!(1));
+    assert_eq!(text(&form, "focusField"), "end");
+    assert_eq!(
+        text(&form, "focusNote"),
+        "End needs to be later than Start (15:00)."
+    );
+    assert_eq!(form["focusSeq"], json!(1));
+    assert_eq!(form["blocked"], json!(true));
+    assert_eq!(text(&form, "startProblem"), "");
+    assert!(!draft.advance(&clock).expect("again"));
+    assert_eq!(form_of(&draft, &clock)["focusSeq"], json!(2));
+}
+
+#[test]
+fn a_blank_title_sends_focus_to_the_title_with_one_wording() {
+    let clock = clock();
+    let mut draft = open_new(&clock, 1, "16:00", Some("extra"), None);
+    draft.set("title", &json!("  ")).expect("title");
+    assert_eq!(form_of(&draft, &clock)["blocked"], json!(false));
+    assert!(!draft.advance(&clock).expect("advance"));
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "title");
+    assert_eq!(text(&form, "focusNote"), "Give it a title.");
+    assert_eq!(form["focusSeq"], json!(1));
+    assert_eq!(form["blocked"], json!(true));
+    draft.set("title", &json!("Piano")).expect("title");
+    assert_eq!(form_of(&draft, &clock)["blocked"], json!(false));
+}
+
+#[test]
+fn no_days_sends_focus_to_the_days() {
+    let clock = clock();
+    let mut draft = on_when_step(&clock, "Piano");
+    draft.toggle_day(&json!(1)).expect("day off");
+    assert!(!draft.advance(&clock).expect("advance"));
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "days");
+    assert_eq!(text(&form, "focusNote"), "Tick at least one day.");
+    assert_eq!(form["blocked"], json!(true));
+}
+
+#[test]
+fn a_refused_save_names_the_first_bad_field_in_the_order_they_are_drawn() {
+    let clock = clock();
+    let mut draft = open_existing(
+        locked("soccer", "Soccer practice", "16:00", 90, &[1], "sport"),
+        None,
+        &clock,
+    );
+    draft.set("end", &json!(16 * 60)).expect("end");
+    draft.set("title", &json!("   ")).expect("title");
+    assert!(draft.candidate(&clock).expect("candidate").is_none());
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "title");
+    assert_eq!(form["focusSeq"], json!(1));
+    draft.set("title", &json!("Soccer")).expect("title back");
+    assert!(draft.candidate(&clock).expect("candidate").is_none());
+    let form = form_of(&draft, &clock);
+    assert_eq!(text(&form, "focusField"), "end");
+    assert_eq!(form["focusSeq"], json!(2));
 }
 
 #[test]

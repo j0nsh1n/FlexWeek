@@ -18,7 +18,7 @@ pub const BLOCK_SPOTIFY_PROBLEM: &str = "That's not a Spotify share link. Paste 
 pub const BLOCK_REFUSED: &str =
     "FlexWeek can't keep this block as it is. Check its title, days and times.";
 
-pub const HOMEWORK_TITLE_EMPTY: &str = "Give the homework a title.";
+pub const HOMEWORK_TITLE_EMPTY: &str = "Give it a title.";
 pub const HOMEWORK_TITLE_LONG: &str = "Keep the homework title under 80 characters.";
 pub const HOMEWORK_ESTIMATE_PROBLEM: &str = "That time isn't a multiple of 15 minutes.";
 pub const HOMEWORK_LINK_URL_PROBLEM: &str = "A link needs an http:// or https:// address.";
