@@ -246,6 +246,19 @@ def test_a_clock_that_fails_does_not_stop_the_words_the_entry_or_the_hook_it_rep
     assert "RuntimeError: in a slot" in rig.path.read_text()
 
 
+def test_the_hook_it_replaced_still_gets_the_error_when_the_new_hook_itself_breaks(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+
+    def broken_steady_clock() -> float:
+        raise RuntimeError("the monotonic clock failed")
+
+    rig.errors._steady = broken_steady_clock
+    error = RuntimeError("in a slot")
+    with pytest.raises(RuntimeError, match="monotonic clock failed"):
+        rig.fire(error)
+    assert rig.passed_on == [error]
+
+
 @pytest.mark.parametrize("failure", [FileNotFoundError, PermissionError])
 def test_a_rotation_that_another_flexweek_won_still_writes_this_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
