@@ -214,3 +214,22 @@ def test_a_click_elsewhere_right_after_the_first_still_reaches_the_sheet(
     wait_until(qapp, lambda: sheets.kind == "block")
     QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
     wait_until(qapp, lambda: sheets.kind == "")
+
+
+@pytest.mark.parametrize("screen", ["week", "day"])
+def test_a_sheet_closed_at_once_lets_the_same_spot_open_the_block_again(
+    qapp, window: NativeWindow, screen: str
+) -> None:
+    block = club_on_monday(qapp, window, screen)
+    spot = centre(block)
+    sheets = bridge(window).sheets
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    # Closed straight away, well inside the double-click interval: nothing is left to guard.
+    sheets.forceClose()
+    pump(qapp, 1)
+    assert sheets.kind == ""
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    sheets.forceClose()
+    pump(qapp)

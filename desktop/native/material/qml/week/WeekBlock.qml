@@ -268,10 +268,23 @@ Item {
     // The Edit sheet opens on the first click of a double-click, so the second click would land on whatever
     // the sheet then has under that spot: its scrim, Cancel, Delete, a day chip. For one double-click
     // interval, a press next to the opening click goes nowhere; a press farther away is a normal click.
+    // The hold lasts only while the sheet it guards is open: closed early, the same spot opens the block again.
     function holdSecondClick(spot) {
         var host = cell.Window.window ? cell.Window.window.contentItem : null
         if (host)
-            doubleClickHold.createObject(host, { spotX: spot.x, spotY: spot.y })
+            doubleClickHold.createObject(host, { spotX: spot.x, spotY: spot.y, sheetHost: findSheetHost(host) })
+    }
+    function findSheetHost(item) {
+        if (!item)
+            return null
+        if (item.objectName === "sheetHost")
+            return item
+        for (var index = 0; index < item.children.length; index++) {
+            var found = findSheetHost(item.children[index])
+            if (found)
+                return found
+        }
+        return null
     }
     Component {
         id: doubleClickHold
@@ -279,8 +292,16 @@ Item {
             id: hold
             property real spotX: 0
             property real spotY: 0
+            property var sheetHost: null
             anchors.fill: parent
             z: 100000
+            Connections {
+                target: hold.sheetHost
+                function onKindChanged() {
+                    if (hold.sheetHost.kind === "")
+                        hold.destroy()
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 onPressed: (mouse) => {
