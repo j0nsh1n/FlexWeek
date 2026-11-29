@@ -212,6 +212,7 @@ def test_a_taller_account_sheet_shows_a_scroll_bar_and_every_action_is_reachable
     for name in ("exportDay", "importFile", "deleteAccount"):
         found = named(_root(shell), name)
         assert len(found) == 1 and found[0].property("visible") is True, name
+    _type(shell, "currentPassword", PASSWORD)
     _click(shell, "deleteAccount")
     assert _asking(sheets) != "", "Delete account is reached by scrolling and asks first"
 
@@ -256,14 +257,15 @@ def test_replace_password_changes_it_on_the_server_and_a_wrong_one_is_refused(
     _type(shell, "currentPassword", "not-my-password")
     _type(shell, "newPassword", NEW_PASSWORD)
     _click(shell, "changePassword")
-    assert _kind(sheets) == "", "the sheet closes, as the Widgets dialog did"
     wait_until(qapp, lambda: not shell.session.busy)
-    assert shell.session.message != "Password replaced."
-    _open_account(qapp, shell, sheets)
+    assert _kind(sheets) == "account", "a wrong password keeps the sheet open to fix"
+    assert _text(shell, "currentPasswordSupport") == "Wrong password. Try again."
+    assert shell.session.message == "Wrong password. Try again."
     _type(shell, "currentPassword", PASSWORD)
     _type(shell, "newPassword", NEW_PASSWORD)
     _click(shell, "changePassword")
     _said(shell, "Password replaced.", qapp)
+    assert _kind(sheets) == "", "a success closes the sheet"
     # The server holds the new one now: the old one no longer opens the change.
     shell.session.change_password(PASSWORD, "x" * 20)
     wait_until(qapp, lambda: not shell.session.busy)
@@ -280,8 +282,8 @@ def test_replace_recovery_codes_hands_over_new_codes_once(
     _open_account(qapp, shell, sheets)
     _type(shell, "currentPassword", PASSWORD)
     _click(shell, "replaceCodes")
-    assert _kind(sheets) == ""
     wait_until(qapp, lambda: bool(given), what=lambda: shell.session.message)
+    assert _kind(sheets) == ""
     assert len(given[0]) == shell.session.recovery_remaining > 0
     assert shell.session.message == "Save these replacement recovery codes."
 
@@ -296,6 +298,8 @@ def test_replace_recovery_codes_with_a_wrong_password_gives_no_codes(
     _click(shell, "replaceCodes")
     wait_until(qapp, lambda: not shell.session.busy)
     assert given == []
+    assert _kind(sheets) == "account"
+    assert _text(shell, "currentPasswordSupport") == "Wrong password. Try again."
 
 
 def test_export_account_writes_the_backup_file_where_the_student_picked(
@@ -313,6 +317,7 @@ def test_export_account_writes_the_backup_file_where_the_student_picked(
     _type(shell, "currentPassword", PASSWORD)
     _click(shell, "exportAccount")
     wait_until(qapp, lambda: target.exists(), what=lambda: shell.session.message)
+    assert _kind(sheets) == ""
     assert asked == [f"flexweek-account-{USERNAME}.json"]
     assert json.loads(target.read_text())["username"] == USERNAME
     _said(
@@ -332,6 +337,8 @@ def test_export_account_with_a_wrong_password_writes_nothing(
     _click(shell, "exportAccount")
     wait_until(qapp, lambda: not shell.session.busy)
     assert not target.exists()
+    assert _kind(sheets) == "account"
+    assert _text(shell, "currentPasswordSupport") == "Wrong password. Try again."
 
 
 def _backup(
@@ -355,9 +362,10 @@ def test_import_backup_asks_first_and_only_imports_on_the_answer(
     monkeypatch.setattr(shell.session, "apply_account_import", lambda: applied.append(True) or real_apply())
     monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(backup), "")))
     _open_account(qapp, shell, sheets)
+    _type(shell, "currentPassword", PASSWORD)
     _click(shell, "importAccount")
-    assert _kind(sheets) == "", "the file is picked after the sheet has closed"
     wait_until(qapp, lambda: _asking(sheets) == "import-account", what=lambda: shell.session.message)
+    assert _kind(sheets) == "account", "the sheet stays open until the import succeeds"
     ask = sheets.property("ask")
     assert ask["title"] == "Import backup file?"
     assert f"From {USERNAME}'s backup: " in ask["body"]
@@ -377,6 +385,7 @@ def test_import_backup_asks_first_and_only_imports_on_the_answer(
     assert applied == [True]
     # The server saved its own "Before import" copy first, then took the file.
     wait_until(qapp, lambda: not shell.session.busy)
+    assert _kind(sheets) == ""
     shell.session._fetch_restore_points()
     wait_until(
         qapp,
@@ -388,6 +397,7 @@ def test_import_backup_asks_first_and_only_imports_on_the_answer(
 def _click_import_again(qapp: QApplication, shell: NativeWindow, sheets) -> None:
     wait_until(qapp, lambda: not shell.session.busy)
     _open_account(qapp, shell, sheets)
+    _type(shell, "currentPassword", PASSWORD)
     _click(shell, "importAccount")
     wait_until(qapp, lambda: _asking(sheets) == "import-account", what=lambda: shell.session.message)
 
@@ -399,10 +409,12 @@ def test_import_backup_that_is_not_a_backup_says_so_and_asks_nothing(
     bad.write_text("[1, 2]")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(bad), "")))
     _open_account(qapp, shell, sheets)
+    _type(shell, "currentPassword", PASSWORD)
     _click(shell, "importAccount")
     assert (
         shell.session.message == "Couldn't open that file. Choose a FlexWeek backup file (it ends in .json)."
     )
+    assert _kind(sheets) == "account"
     assert _asking(sheets) == ""
 
 
@@ -426,6 +438,8 @@ def test_a_file_that_will_not_open_says_how_to_choose_one(
     missing = tmp_path / "gone.json"
     monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(missing), "")))
     _open_account(qapp, shell, sheets)
+    if row == "importAccount":
+        _type(shell, "currentPassword", PASSWORD)
     _click(shell, row)
     assert shell.session.message == words
     assert _asking(sheets) == ""
@@ -461,7 +475,7 @@ def test_delete_account_asks_first_and_cancel_leaves_the_sheet_as_it_was(
     _click(shell, "deleteAccount")
     sheets.answer("delete")
     assert deleted == [PASSWORD]
-    assert _kind(sheets) == "", "the sheet goes with the account"
+    assert _kind(sheets) == "account", "the sheet waits for the server reply before closing"
 
 
 def test_delete_account_removes_it_on_the_server_with_the_right_password(
@@ -474,11 +488,82 @@ def test_delete_account_removes_it_on_the_server_with_the_right_password(
     sheets.answer("delete")
     wait_until(qapp, lambda: not shell.session.busy)
     assert shell.session.account is not None, "a wrong password deletes nothing"
-    _open_account(qapp, shell, sheets)
+    assert _kind(sheets) == "account"
+    assert _text(shell, "currentPasswordSupport") == "Wrong password. Try again."
     _type(shell, "currentPassword", PASSWORD)
     _click(shell, "deleteAccount")
     sheets.answer("delete")
     wait_until(qapp, lambda: shell.session.account is None, what=lambda: shell.session.message)
+    assert _kind(sheets) == ""
+
+
+@pytest.mark.parametrize("bad_password", ["", "a" * 11])
+@pytest.mark.parametrize(
+    ("button", "which", "support", "other_support"),
+    [
+        ("changePassword", "current", "currentPasswordSupport", "newPasswordSupport"),
+        ("changePassword", "new", "newPasswordSupport", "currentPasswordSupport"),
+        ("replaceCodes", "current", "currentPasswordSupport", "newPasswordSupport"),
+        ("exportAccount", "current", "currentPasswordSupport", "newPasswordSupport"),
+        ("importAccount", "current", "currentPasswordSupport", "newPasswordSupport"),
+        ("deleteAccount", "current", "currentPasswordSupport", "newPasswordSupport"),
+    ],
+)
+def test_password_actions_refuse_empty_and_eleven_char_passwords_without_sending(
+    qapp: QApplication,
+    shell: NativeWindow,
+    sheets,
+    monkeypatch: pytest.MonkeyPatch,
+    bad_password: str,
+    button: str,
+    which: str,
+    support: str,
+    other_support: str,
+) -> None:
+    spoken: list[str] = []
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "desktop.native.material.bridge_sheets.announce",
+        lambda _widget, words, **_rest: spoken.append(words),
+    )
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(_refuse("open dialog")))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(_refuse("save dialog")))
+    monkeypatch.setattr(shell.session, "change_password", lambda *_a, **_k: sent.append("password"))
+    monkeypatch.setattr(shell.session, "replace_recovery_codes", lambda *_a, **_k: sent.append("codes"))
+    monkeypatch.setattr(shell.session, "export_account", lambda *_a, **_k: sent.append("export"))
+    monkeypatch.setattr(shell.session, "preview_account_import", lambda *_a, **_k: sent.append("import"))
+    monkeypatch.setattr(shell.session, "delete_account", lambda *_a, **_k: sent.append("delete"))
+    _open_account(qapp, shell, sheets)
+    if which == "current":
+        _type(shell, "currentPassword", bad_password)
+        _type(shell, "newPassword", NEW_PASSWORD)
+    else:
+        _type(shell, "currentPassword", PASSWORD)
+        _type(shell, "newPassword", bad_password)
+    _click(shell, button)
+    want = "Type your password (at least 12 characters)."
+    assert _kind(sheets) == "account"
+    assert _asking(sheets) == ""
+    assert _text(shell, support) == want
+    assert _one(shell, support).property("visible") is True
+    assert _text(shell, other_support) == ""
+    assert spoken == [want]
+    assert sent == []
+
+
+def test_same_password_refusal_keeps_the_sheet_open_under_new_password(
+    qapp: QApplication, shell: NativeWindow, sheets
+) -> None:
+    _open_account(qapp, shell, sheets)
+    _type(shell, "currentPassword", PASSWORD)
+    _type(shell, "newPassword", PASSWORD)
+    _click(shell, "changePassword")
+    wait_until(qapp, lambda: not shell.session.busy)
+    assert _kind(sheets) == "account"
+    assert _text(shell, "currentPasswordSupport") == ""
+    assert _text(shell, "newPasswordSupport") == (
+        "Your new password has to be different from your current one."
+    )
 
 
 def test_export_week_and_day_write_the_files_the_widgets_dialog_wrote(

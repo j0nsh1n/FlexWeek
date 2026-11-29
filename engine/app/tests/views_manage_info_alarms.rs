@@ -719,7 +719,12 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
 
     // Four single-password actions: codes, export, import, delete.
     for action in ["codes", "export", "import", "delete"] {
-        for bad in ["", eleven.as_str(), eleven_unicode.as_str(), too_long.as_str()] {
+        for bad in [
+            "",
+            eleven.as_str(),
+            eleven_unicode.as_str(),
+            too_long.as_str(),
+        ] {
             let mut state = AccountSheetState::new();
             let plan = state.act("account", action, bad, "");
             assert_eq!(
@@ -739,7 +744,12 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
     }
 
     // Change password checks Current password first, then New password.
-    for bad in ["", eleven.as_str(), eleven_unicode.as_str(), too_long.as_str()] {
+    for bad in [
+        "",
+        eleven.as_str(),
+        eleven_unicode.as_str(),
+        too_long.as_str(),
+    ] {
         let mut state = AccountSheetState::new();
         assert_eq!(
             state.act("account", "password", bad, valid_new),

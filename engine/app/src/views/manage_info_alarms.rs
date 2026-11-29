@@ -16,8 +16,11 @@ use flexweek_engine::model::valid_spotify_url;
 use flexweek_engine::stored::{py_str, truthy, type_name};
 use flexweek_engine::time::py_int;
 use flexweek_engine::{EngineError, EngineResult, ErrorKind};
+use flexweek_service::accounts;
 use serde_json::{Map, Value, json};
 
+use crate::session::transfer::IMPORTED_ACCOUNT;
+use crate::session::words::{self, PASSWORD_REQUIRED};
 use crate::views::copy::{
     self, ABOUT_HERE, ABOUT_LINE, ACCOUNT_CODES_NOTE, ACCOUNT_DATA_NOTE, ACCOUNT_PASSWORD_NOTE,
     DELETE_ACCOUNT_QUESTION, HELP_PLANNING_MATERIAL, HELP_SCREENS, READ_FAILED,
@@ -773,25 +776,50 @@ pub struct AccountSheetState {
     pub pending: Option<AccountPending>,
 }
 
+// Matches the success sentences emitted by `session/account.rs`.
+const PASSWORD_REPLACED: &str = "Password replaced.";
+const CODES_REPLACED: &str = "Save these replacement recovery codes.";
+const ACCOUNT_DELETED: &str = "Account deleted.";
+
 impl AccountSheetState {
     pub fn new() -> Self {
         Self::default()
     }
 
     pub fn reset(&mut self) {
-        self.current_problem.clear();
-        self.new_problem.clear();
-        self.error.clear();
+        self.clear_problems();
         self.pending = None;
     }
 
-    pub fn clear_problem(&mut self, _field: &str) -> bool {
-        false
+    fn clear_problems(&mut self) {
+        self.current_problem.clear();
+        self.new_problem.clear();
+        self.error.clear();
     }
 
-    pub fn start_delete(&mut self) {}
+    pub fn clear_problem(&mut self, field: &str) -> bool {
+        match field {
+            "current" if !self.current_problem.is_empty() || !self.error.is_empty() => {
+                self.current_problem.clear();
+                self.error.clear();
+                true
+            }
+            "new" if !self.new_problem.is_empty() || !self.error.is_empty() => {
+                self.new_problem.clear();
+                self.error.clear();
+                true
+            }
+            _ => false,
+        }
+    }
 
-    pub fn start_import(&mut self) {}
+    pub fn start_delete(&mut self) {
+        self.pending = Some(AccountPending::Delete);
+    }
+
+    pub fn start_import(&mut self) {
+        self.pending = Some(AccountPending::Import);
+    }
 
     pub fn cancel_pending(&mut self) {
         self.pending = None;
@@ -801,51 +829,124 @@ impl AccountSheetState {
         &mut self,
         kind: &str,
         action: &str,
-        _password: &str,
-        _new_password: &str,
+        password: &str,
+        new_password: &str,
     ) -> AccountActPlan {
         if kind != "account" {
             return AccountActPlan::Ignore;
         }
         match action {
-            "delete" => AccountActPlan::Run {
-                action: "delete",
-                close: false,
-            },
-            "password" => AccountActPlan::Run {
-                action: "password",
-                close: true,
-            },
-            "codes" => AccountActPlan::Run {
-                action: "codes",
-                close: true,
-            },
-            "export" => AccountActPlan::Run {
-                action: "export",
-                close: true,
-            },
-            "import" => AccountActPlan::Run {
-                action: "import",
-                close: true,
-            },
-            "week" => AccountActPlan::Run {
-                action: "week",
-                close: true,
-            },
-            "day" => AccountActPlan::Run {
-                action: "day",
-                close: true,
-            },
-            "import-week" => AccountActPlan::Run {
-                action: "import-week",
-                close: true,
-            },
+            "password" => {
+                self.clear_problems();
+                if accounts::checked_password(password).is_err() {
+                    self.current_problem = PASSWORD_REQUIRED.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse {
+                        announce: PASSWORD_REQUIRED,
+                    };
+                }
+                if accounts::checked_password(new_password).is_err() {
+                    self.new_problem = PASSWORD_REQUIRED.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse {
+                        announce: PASSWORD_REQUIRED,
+                    };
+                }
+                self.pending = Some(AccountPending::Password);
+                AccountActPlan::Run {
+                    action: "password",
+                    close: false,
+                }
+            }
+            "codes" | "export" | "import" | "delete" => {
+                self.clear_problems();
+                if accounts::checked_password(password).is_err() {
+                    self.current_problem = PASSWORD_REQUIRED.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse {
+                        announce: PASSWORD_REQUIRED,
+                    };
+                }
+                let (name, pending) = match action {
+                    "codes" => ("codes", Some(AccountPending::Codes)),
+                    "export" => ("export", Some(AccountPending::Export)),
+                    "import" => ("import", Some(AccountPending::Import)),
+                    // Delete asks for confirmation first; `start_delete` arms pending on confirm.
+                    _ => ("delete", None),
+                };
+                self.pending = pending;
+                AccountActPlan::Run {
+                    action: name,
+                    close: false,
+                }
+            }
+            "week" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "week",
+                    close: true,
+                }
+            }
+            "day" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "day",
+                    close: true,
+                }
+            }
+            "import-week" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "import-week",
+                    close: true,
+                }
+            }
             _ => AccountActPlan::Ignore,
         }
     }
 
-    pub fn on_status(&mut self, _text: &str) -> AccountStatusOutcome {
-        AccountStatusOutcome::Ignore
+    pub fn on_status(&mut self, text: &str) -> AccountStatusOutcome {
+        let Some(pending) = self.pending else {
+            return AccountStatusOutcome::Ignore;
+        };
+        if text.is_empty()
+            || text.ends_with('\u{2026}')
+            || matches!(text, "Saved." | "Saved preferences." | "This week.")
+        {
+            return AccountStatusOutcome::Ignore;
+        }
+        let succeeded = matches!(
+            (pending, text),
+            (AccountPending::Password, PASSWORD_REPLACED)
+                | (AccountPending::Codes, CODES_REPLACED)
+                | (AccountPending::Import, IMPORTED_ACCOUNT)
+                | (AccountPending::Delete, ACCOUNT_DELETED)
+        );
+        if succeeded {
+            self.reset();
+            return AccountStatusOutcome::Close;
+        }
+        self.pending = None;
+        self.clear_problems();
+        if text == words::PASSWORD_SAME
+            || (text == words::PASSWORD_LENGTH_HINT && pending == AccountPending::Password)
+        {
+            self.new_problem = text.to_string();
+        } else if matches!(
+            text,
+            words::WRONG_PASSWORD
+                | words::PASSWORD_REQUIRED
+                | words::PASSWORD_LENGTH_HINT
+                | words::TOO_MANY_TRIES
+        ) {
+            self.current_problem = text.to_string();
+        } else {
+            self.error = text.to_string();
+        }
+        AccountStatusOutcome::Publish
     }
 
     pub fn form(&self, storage: &Value, remaining: &Value) -> EngineResult<Value> {

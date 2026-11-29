@@ -7,8 +7,9 @@
 use std::sync::{Mutex, MutexGuard};
 
 use flexweek_app::views::manage_info_alarms::{
-    self, AlarmDraft, BAD_LINK, DATA_ACTIONS, DAY_EXPORT_FILENAME, FULL, MAX_ALARMS, NO_DAY,
-    NO_LOCATION, NOT_SAVED, RESTORE_FIRST, RingState, SELECT_DAY_FIRST, WeekImportDecision,
+    self, AccountSheetState, AlarmDraft, BAD_LINK, DATA_ACTIONS, DAY_EXPORT_FILENAME, FULL,
+    MAX_ALARMS, NO_DAY, NO_LOCATION, NOT_SAVED, RESTORE_FIRST, RingState, SELECT_DAY_FIRST,
+    WeekImportDecision,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -262,6 +263,89 @@ impl RingViewHandle {
     }
 }
 
+#[pyclass(name = "AccountSheetCore", module = "flexweek_engine")]
+pub struct AccountSheetHandle {
+    state: Mutex<AccountSheetState>,
+}
+
+impl AccountSheetHandle {
+    fn locked(&self) -> PyResult<MutexGuard<'_, AccountSheetState>> {
+        self.state
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("the account sheet failed earlier"))
+    }
+}
+
+#[pymethods]
+impl AccountSheetHandle {
+    #[new]
+    fn new() -> PyResult<Self> {
+        guard(|| {
+            Ok(Self {
+                state: Mutex::new(AccountSheetState::new()),
+            })
+        })
+    }
+
+    fn reset(&self) -> PyResult<()> {
+        guard(|| {
+            self.locked()?.reset();
+            Ok(())
+        })
+    }
+
+    fn clear_problem(&self, field: &str) -> PyResult<bool> {
+        guard(|| Ok(self.locked()?.clear_problem(field)))
+    }
+
+    fn start_delete(&self) -> PyResult<()> {
+        guard(|| {
+            self.locked()?.start_delete();
+            Ok(())
+        })
+    }
+
+    fn start_import(&self) -> PyResult<()> {
+        guard(|| {
+            self.locked()?.start_import();
+            Ok(())
+        })
+    }
+
+    fn cancel_pending(&self) -> PyResult<()> {
+        guard(|| {
+            self.locked()?.cancel_pending();
+            Ok(())
+        })
+    }
+
+    fn act_json(
+        &self,
+        kind: &str,
+        action: &str,
+        password: &str,
+        new_password: &str,
+    ) -> PyResult<String> {
+        guard(|| {
+            let plan = self.locked()?.act(kind, action, password, new_password);
+            dump(&plan.to_json())
+        })
+    }
+
+    fn on_status(&self, text: &str) -> PyResult<&'static str> {
+        guard(|| Ok(self.locked()?.on_status(text).as_str()))
+    }
+
+    fn form_json(&self, storage_json: &str, remaining_json: &str) -> PyResult<String> {
+        guard(|| {
+            let storage = parse_object_or_null(storage_json, "storage")?;
+            let remaining = parse_json(remaining_json, "remaining")?;
+            let form = self.locked()?.form(&storage, &remaining).map_err(raise)?;
+            dump(&form)
+        })
+    }
+}
+
 #[pyfunction]
 fn views_alarm_rows(alarms_json: &str) -> PyResult<String> {
     guard(|| {
@@ -455,6 +539,7 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("VIEW_MANAGE_DATA_ACTIONS", PyTuple::new(py, actions)?)?;
     module.add_class::<AlarmDraftHandle>()?;
     module.add_class::<RingViewHandle>()?;
+    module.add_class::<AccountSheetHandle>()?;
     crate::export!(
         module,
         views_alarm_rows,
