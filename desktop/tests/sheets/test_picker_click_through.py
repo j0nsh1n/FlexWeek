@@ -155,16 +155,19 @@ def _open_field_list(qapp: QApplication, shell: NativeWindow, field_name: str) -
 
 def _wait_until_settled(qapp: QApplication, picker: QObject) -> None:
     """The list places itself on the chosen row twice while it opens: once before it knows its height
-    (which can leave it scrolled past its end) and again once it is open. Rows are measured after that."""
+    (which can leave it scrolled past its end) and again once it is open. Rows are measured only once it sits
+    where that second placement puts it (PickerField.centreChosen)."""
     seen: list[float] = []
 
-    def settled() -> bool:
+    def placed() -> bool:
+        height = float(picker.property("height"))
+        end = max(0.0, float(picker.property("contentHeight")) - height)
+        wanted = int(picker.property("currentIndex")) * ROW - (height - ROW) / 2
         offset = float(picker.property("contentY"))
-        end = max(0.0, float(picker.property("contentHeight")) - float(picker.property("height")))
         seen.append(offset)
-        return 0.0 <= offset <= end + 0.5 and len(seen) >= 2 and seen[-2] == offset
+        return height > 0 and abs(offset - max(0.0, min(end, wanted))) < 0.5
 
-    wait_until(qapp, settled, what=lambda: f"the open list kept moving: contentY {seen[-3:]}")
+    wait_until(qapp, placed, what=lambda: f"the open list never sat on its chosen row: contentY {seen[-3:]}")
 
 
 def test_picking_start_time_over_back_does_not_step_wizard_back(
