@@ -989,6 +989,7 @@ fn ending_early_credits_only_a_whole_minute_already_worked() {
     );
     let mut resting = work_timer(true);
     resting["phase"] = json!("break");
+    resting["cycles"] = json!(1);
     assert_eq!(
         call(
             focus::end_early_decision,
@@ -2518,4 +2519,59 @@ fn only_a_start_that_names_homework_needs_the_overdue_ids() {
     assert_eq!(ask(false, json!(0), json!("essay")), json!(false));
     assert_eq!(ask(false, Value::Null, json!("b1")), json!(false));
     assert_eq!(ask(false, Value::Null, Value::Null), json!(false));
+}
+
+/// The timer as FlexWeek finds it after a restart: kept to the file's shape, then read back.
+fn after_a_restart(state: &Value, now_ms: i64) -> Value {
+    let kept = call(
+        focus::merge_kept,
+        json!({ "entries": [], "account_id": 7, "state": state }),
+    );
+    let payload = kept["entries"][0]["payload"].clone();
+    let decision = call(
+        focus::restore_decision,
+        json!({
+            "saved": payload,
+            "assignments": {},
+            "blocks": [{ "id": "b1", "title": "Essay" }],
+            "prefs": {},
+            "now_ms": now_ms
+        }),
+    );
+    assert_eq!(decision["action"], "active");
+    decision["state"].clone()
+}
+
+#[test]
+fn a_break_after_a_skipped_first_phase_still_names_no_minutes_after_a_restart() {
+    let planned = plan(&work_timer(false), false, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 0);
+}
+
+#[test]
+fn a_break_after_a_skipped_later_phase_still_names_no_minutes_after_a_restart() {
+    let mut second = work_timer(false);
+    second["cycles"] = json!(1);
+    let planned = plan(&second, false, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 0);
+}
+
+#[test]
+fn a_break_after_a_finished_phase_still_names_its_minutes_after_a_restart() {
+    let planned = plan(&two_minute_timer(), true, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 2);
+}
+
+#[test]
+fn a_kept_timer_with_minutes_done_out_of_range_is_dropped() {
+    for bad in [json!(-1), json!(181), json!(true)] {
+        let mut payload = running_payload();
+        payload["phase"] = json!("break");
+        payload["doneMin"] = bad;
+        let text = kept_file(json!({ "7": payload }));
+        assert_eq!(load_text(&text)["entries"], json!([]));
+    }
 }

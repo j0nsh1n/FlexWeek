@@ -208,7 +208,7 @@ pub fn elapsed_min(args: &Value) -> EngineResult<Value> {
 /// Whole minutes of focus to name when the student ends the session: the work phase's own while it
 /// runs, and the work phase that just finished while its break runs (its minutes were credited when it
 /// ended, so this is for the words only). A break entered by skipping holds none. A state saved before
-/// the finished phase was recorded falls back to the phase's length. Same week rule as `elapsed_min`.
+/// the finished phase was recorded falls back to the phase's length once a cycle has completed. Same week rule as `elapsed_min`.
 /// Arguments: `focus`, `week_start`, `prefs`, `now_ms`.
 fn done_min(args: &Value) -> EngineResult<Value> {
     let state = &args["focus"];
@@ -226,6 +226,9 @@ fn done_min(args: &Value) -> EngineResult<Value> {
     }
     if let Some(kept) = state.get("doneMin").filter(|kept| !kept.is_null()) {
         return Ok(json!(whole(kept).max(0)));
+    }
+    if whole(&state["cycles"]) == 0 {
+        return Ok(json!(0));
     }
     Ok(json!(timer::work_minutes(state, &args["prefs"])?))
 }
@@ -1241,6 +1244,7 @@ fn strict_payload(payload: &Value) -> Option<Value> {
         return None;
     }
     let work_min = optional_work_min(payload)?;
+    let done_min = optional_done_min(payload)?;
     let mut clean = serde_json::Map::new();
     clean.insert(
         "assignmentId".into(),
@@ -1256,6 +1260,9 @@ fn strict_payload(payload: &Value) -> Option<Value> {
     clean.insert("remainingMs".into(), millis_or_null(remaining));
     if let Some(minutes) = work_min {
         clean.insert("workMin".into(), json!(minutes));
+    }
+    if let Some(minutes) = done_min {
+        clean.insert("doneMin".into(), json!(minutes));
     }
     Some(Value::Object(clean))
 }
@@ -1285,6 +1292,18 @@ fn optional_work_min(payload: &Value) -> Option<Option<i64>> {
         Some(Value::Number(number)) => {
             let minutes = number.as_i64()?;
             WORK_MIN_RANGE.contains(&minutes).then_some(Some(minutes))
+        }
+        Some(_) => None,
+    }
+}
+
+/// The minutes a break's Finish names. Zero is valid: a skipped phase counted none.
+fn optional_done_min(payload: &Value) -> Option<Option<i64>> {
+    match payload.get("doneMin") {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::Number(number)) => {
+            let minutes = number.as_i64()?;
+            (0..=*WORK_MIN_RANGE.end()).contains(&minutes).then_some(Some(minutes))
         }
         Some(_) => None,
     }
