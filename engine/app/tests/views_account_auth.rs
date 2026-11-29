@@ -267,9 +267,15 @@ fn reset_checks_each_field_against_the_services_rules_before_sending() {
         recovery_problem("alex", &"c".repeat(65), "twelve_chars"),
         length
     );
-    assert_eq!(recovery_problem("alex", &"c".repeat(64), "twelve_chars"), "");
+    assert_eq!(
+        recovery_problem("alex", &"c".repeat(64), "twelve_chars"),
+        ""
+    );
     assert_eq!(recovery_problem("alex", "c1234567", "twelve_chars"), "");
-    assert_eq!(recovery_problem("alex", "aaaa-bbbb", &"p".repeat(129)), long);
+    assert_eq!(
+        recovery_problem("alex", "aaaa-bbbb", &"p".repeat(129)),
+        long
+    );
     assert_eq!(recovery_problem("alex", "aaaa-bbbb", &"p".repeat(128)), "");
 
     // Each message lands under its own box, and nothing is sent.

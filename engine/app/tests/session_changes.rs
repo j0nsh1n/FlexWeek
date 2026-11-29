@@ -671,7 +671,8 @@ fn a_refused_undo_reloads_the_saved_week_and_offers_undo_again() {
 
 #[test]
 fn a_save_naming_a_homework_deleted_elsewhere_reloads_the_week() {
-    let said = "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
+    let said =
+        "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
     let refused = refuse_save(422, said, None, false);
     assert_eq!(refused.reload_words, Some(said));
     assert!(!refused.conflict);
@@ -679,7 +680,10 @@ fn a_save_naming_a_homework_deleted_elsewhere_reloads_the_week() {
     let undone = refuse_save(422, said, Some(Travel::Undo), true);
     assert_eq!(undone.reload_words, Some(said));
     // Other refusals keep the week on screen for Retry.
-    assert_eq!(refuse_save(422, "Check the form.", None, false).reload_words, None);
+    assert_eq!(
+        refuse_save(422, "Check the form.", None, false).reload_words,
+        None
+    );
     assert_eq!(refuse_save(503, said, None, false).reload_words, None);
 }
 

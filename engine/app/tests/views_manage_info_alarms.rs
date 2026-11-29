@@ -973,22 +973,29 @@ fn account_sheet_keeps_open_on_server_refusal_and_closes_on_success() {
         AccountStatusOutcome::Close
     );
 
-    // The request ended with no answer (dropped by a sign-in or sign-out): a later unrelated status
-    // is no longer the sheet's own.
+    // Another account signed in while the sheet waited: its request was dropped without an answer, so a
+    // later unrelated status is no longer the sheet's own.
     state.start_import();
-    state.request_ended();
+    state.request_ended(true);
     assert_eq!(state.pending, None);
     assert_eq!(
         state.on_status("Reloaded this week."),
         AccountStatusOutcome::Ignore
     );
     state.start_delete();
-    state.request_ended();
+    state.request_ended(true);
     assert_eq!(state.pending, None);
+    // A delete that went through signs the window out first; its own success still closes the sheet.
+    state.start_delete();
+    state.request_ended(false);
+    assert_eq!(state.pending, Some(AccountPending::Delete));
     assert_eq!(
-        state.on_status("Reloaded this week."),
-        AccountStatusOutcome::Ignore
+        state.on_status("Account deleted."),
+        AccountStatusOutcome::Close
     );
+    state.start_import();
+    state.request_ended(false);
+    assert_eq!(state.pending, None);
 
     // Delete account: stays open until start_delete, refuses on wrong password, closes on success.
     let _ = state.act("account", "delete", valid, "");

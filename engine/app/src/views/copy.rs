@@ -254,7 +254,7 @@ const SIGN_IN_SHORT_PASSWORD: &str =
     "Passwords have at least 12 characters. Try again, or choose Forgot password.";
 const SIGN_UP_NO_USERNAME: &str = "Choose a username.";
 const SIGN_UP_NO_PASSWORD: &str = "Choose a password with at least 12 characters.";
-const SIGN_UP_LONG_PASSWORD: &str = "Use 128 characters or fewer.";
+pub const SIGN_UP_LONG_PASSWORD: &str = "Use 128 characters or fewer.";
 
 fn type_error(message: impl Into<String>) -> EngineError {
     EngineError {
@@ -696,6 +696,9 @@ pub fn sign_in_problem(name: &str, password: &str) -> EngineResult<String> {
     }
     if password.chars().count() < 12 {
         return Ok(SIGN_IN_SHORT_PASSWORD.to_string());
+    }
+    if flexweek_service::accounts::checked_password(password).is_err() {
+        return Ok(SIGN_UP_LONG_PASSWORD.to_string());
     }
     Ok(String::new())
 }

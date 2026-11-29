@@ -319,6 +319,13 @@ impl AccountSheetHandle {
         })
     }
 
+    fn request_ended(&self, signed_in: bool) -> PyResult<()> {
+        guard(|| {
+            self.locked()?.request_ended(signed_in);
+            Ok(())
+        })
+    }
+
     fn act_json(
         &self,
         kind: &str,

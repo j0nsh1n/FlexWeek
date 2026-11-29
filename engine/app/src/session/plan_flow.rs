@@ -11,6 +11,7 @@ use flexweek_engine::{EngineError, ErrorKind};
 use serde_json::{Map, Value, json};
 
 use super::unfinished::{self, ClockNow};
+use super::words;
 
 pub const UNREACHABLE_PLAN: &str = "Can't reach FlexWeek, so nothing was planned. Try again.";
 pub const DELETE_WAIT: &str = "Saving your last change… Try Delete again in a moment.";
@@ -553,8 +554,10 @@ pub fn fail_words(planning: bool, status: i64, message: &str) -> String {
     }
 }
 
-pub fn fail_reload(_status: i64, _message: &str) -> Option<&'static str> {
-    None
+/// The words to reload the open week with when a plan's request named a homework deleted on another
+/// device: the week on screen still holds blocks for it, so the window reads it again.
+pub fn fail_reload(status: i64, message: &str) -> Option<&'static str> {
+    (status == 422 && message == words::HOMEWORK_DELETED).then_some(words::HOMEWORK_DELETED)
 }
 
 // One argument per fact the window already holds. Folding them would only rename the same facts.

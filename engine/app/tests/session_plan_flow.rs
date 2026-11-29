@@ -108,7 +108,8 @@ fn an_unreachable_plan_says_nothing_was_planned_and_any_other_failure_keeps_its_
 
 #[test]
 fn a_plan_naming_a_homework_deleted_elsewhere_reloads_the_week_with_those_words() {
-    let said = "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
+    let said =
+        "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
     assert_eq!(fail_reload(422, said), Some(said));
     // Only that refusal reloads: other refusals and the same words at another status do not.
     assert_eq!(fail_reload(422, "no room"), None);

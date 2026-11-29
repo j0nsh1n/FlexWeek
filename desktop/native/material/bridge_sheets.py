@@ -228,6 +228,11 @@ class SheetsBridge(QObject):
             account = getattr(session, "account_changed", None)
             if account is not None:
                 account.connect(self._drop_kept)
+                account.connect(self._account_request_ended)
+
+    def _account_request_ended(self, account: object = None) -> None:
+        """A sign-in or sign-out drops the Manage account sheet's request without an answer."""
+        self._account_state.request_ended(account is not None)
 
     def _drop_kept(self, _account: object = None) -> None:
         """Typing kept after Esc belongs to the account that typed it."""

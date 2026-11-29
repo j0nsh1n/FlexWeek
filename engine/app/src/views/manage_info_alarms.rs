@@ -825,7 +825,14 @@ impl AccountSheetState {
         self.pending = None;
     }
 
-    pub fn request_ended(&mut self) {}
+    /// The window's account changed, so a request the sheet is waiting on was dropped without an answer
+    /// to say; a later unrelated status must not be read as its result. A delete that went through
+    /// also signs the window out, and its own "Account deleted." follows, so that one keeps waiting.
+    pub fn request_ended(&mut self, signed_in: bool) {
+        if signed_in || self.pending != Some(AccountPending::Delete) {
+            self.pending = None;
+        }
+    }
 
     pub fn act(
         &mut self,

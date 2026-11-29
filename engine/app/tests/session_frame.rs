@@ -859,17 +859,17 @@ fn mapped_refusal_reasons_say_plain_student_words() {
         ),
         (
             409,
-            json!("This week changed on another device. Reload before saving."),
+            json!("This week changed in another window. Reload before saving."),
             "This week changed on another device. Reload before saving.",
         ),
         (
             409,
-            json!("This homework changed on another device. Reload before saving."),
+            json!("This homework changed in another window. Reload before saving."),
             "This homework changed on another device. Reload before saving.",
         ),
         (
             409,
-            json!("This routine changed on another device. Reload before saving."),
+            json!("This routine changed in another window. Reload before saving."),
             "This routine changed on another device. Reload before saving.",
         ),
         (

@@ -3,14 +3,17 @@
 //! no randomness, no clipboard or file I/O.
 
 use flexweek_engine::{EngineError, EngineResult};
+use flexweek_service::accounts;
 use serde_json::{Map, Value, json};
 
 use crate::session::words::{
-    PASSWORD_LENGTH_HINT, SESSION_ENDED, SIGN_IN_AGAIN, TOO_MANY_TRIES, USERNAME_ERROR,
+    PASSWORD_LENGTH_HINT, RECOVERY_CODE_LENGTH, SESSION_ENDED, SIGN_IN_AGAIN, TOO_MANY_TRIES,
+    USERNAME_ERROR,
 };
 use crate::views::copy::{
     CREATE_HEADING, CREATE_NOTE, RECOVERY_COPY, RECOVERY_SAVE, RECOVERY_WAIT, RESET_HEADING,
-    RESET_NOTE, SIGN_IN_HEADING, short_password_needed, sign_in_problem, sign_up_problem,
+    RESET_NOTE, SIGN_IN_HEADING, SIGN_UP_LONG_PASSWORD, short_password_needed, sign_in_problem,
+    sign_up_problem,
 };
 
 pub const RECOVERY_HEADING: &str = "Save these recovery codes";
@@ -184,6 +187,13 @@ pub fn field_for(phase: AuthPhase, message: &str) -> Option<ProblemField> {
     if message == USERNAME_ERROR {
         return Some(ProblemField::Username);
     }
+    if message == SIGN_UP_LONG_PASSWORD {
+        return Some(if phase == AuthPhase::Reset {
+            ProblemField::New
+        } else {
+            ProblemField::Password
+        });
+    }
     if message.starts_with(WRONG_SIGN_IN_PREFIX) {
         return Some(ProblemField::Password);
     }
@@ -206,11 +216,19 @@ pub fn field_for(phase: AuthPhase, message: &str) -> Option<ProblemField> {
 
 /// Client-side validation for resetting a password with a recovery code.
 pub fn recovery_problem(username: &str, code: &str, new_password: &str) -> String {
-    if username.trim().is_empty() {
+    let name = username.trim();
+    if name.is_empty() {
         return RESET_NO_USERNAME.to_string();
     }
-    if code.trim().is_empty() {
+    if accounts::checked_username(name).is_err() {
+        return USERNAME_ERROR.to_string();
+    }
+    let code = code.trim();
+    if code.is_empty() {
         return TYPE_RECOVERY_CODE.to_string();
+    }
+    if accounts::checked_code(code).is_err() {
+        return RECOVERY_CODE_LENGTH.to_string();
     }
     if new_password.is_empty() {
         return RESET_NO_PASSWORD.to_string();
@@ -218,6 +236,9 @@ pub fn recovery_problem(username: &str, code: &str, new_password: &str) -> Strin
     let len = new_password.chars().count();
     if len < 12 {
         return short_password_needed(12 - i64::try_from(len).unwrap_or(0));
+    }
+    if accounts::checked_password(new_password).is_err() {
+        return SIGN_UP_LONG_PASSWORD.to_string();
     }
     String::new()
 }

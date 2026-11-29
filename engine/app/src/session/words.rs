@@ -7,8 +7,6 @@ use flexweek_service::{accounts, homework_saves, records, transfer};
 use flexweek_store::writes;
 use serde_json::Value;
 
-use super::preferences::HOURS_REFUSED;
-
 pub const PASSWORD_LENGTH_HINT: &str = "At least 12 characters.";
 pub const PASSWORD_REQUIRED: &str = "Type your password (at least 12 characters).";
 pub const USERNAME_ERROR: &str = "Use 3 to 32 letters, numbers or underscores, with no spaces.";
@@ -32,16 +30,20 @@ pub const HOMEWORK_DONE_SPREAD: &str =
 pub const HOURS_CHECK: &str = "Check the days and times of your study hours and protected time.";
 pub const BACKUP_DAMAGED: &str =
     "This backup file is damaged and can't be imported. Nothing was changed.";
+pub const HOMEWORK_DELETED: &str =
+    "This homework was deleted on another device. FlexWeek reloaded your week; try again.";
+pub const RECOVERY_CODE_LENGTH: &str =
+    "That recovery code isn't the right length. Check it and try again.";
 pub const HOMEWORK_LIMIT: &str =
     "You can have up to 1,000 homework items. Delete one to add another.";
 pub const REPEATS_LIMIT: &str = "FlexWeek keeps at most 200 weekly blocks (School, activities and weekly fixed times) in one account. Delete one before adding another.";
 pub const REPEAT_NO_DAYS: &str =
     "That change leaves no days, so nothing changed. To remove it, choose Delete instead.";
 pub const REPEAT_UNTIL_EARLY: &str = "Until can't be before the day this change starts.";
-pub const WEEK_CONFLICT: &str = "This week changed in another window. Reload before saving.";
+pub const WEEK_CONFLICT: &str = "This week changed on another device. Reload before saving.";
 pub const HOMEWORK_CONFLICT: &str =
-    "This homework changed in another window. Reload before saving.";
-pub const ROUTINE_CONFLICT: &str = "This routine changed in another window. Reload before saving.";
+    "This homework changed on another device. Reload before saving.";
+pub const ROUTINE_CONFLICT: &str = "This routine changed on another device. Reload before saving.";
 pub const RESTORE_STALE: &str =
     "This preview is out of date. Preview the saved copy again before restoring.";
 pub const IMPORT_STALE: &str =
@@ -90,13 +92,21 @@ pub fn error_words_for(
         (422, Some(repeats::REPEATS_FULL)) => return (REPEATS_LIMIT, false),
         (422, Some(repeats::NOTHING_LEFT)) => return (REPEAT_NO_DAYS, false),
         (422, Some(repeats::UNTIL_TOO_EARLY)) => return (REPEAT_UNTIL_EARLY, false),
-        (422, Some(HOURS_REFUSED)) => return (HOURS_CHECK, false),
+        (422, Some(writes::ASSIGNMENT_UNKNOWN)) => return (HOMEWORK_DELETED, false),
         _ => {}
     }
     if status == 422 {
         match route {
             Some("/api/account-import" | "/api/account-import/preview") => {
                 return (BACKUP_DAMAGED, false);
+            }
+            Some("/api/auth/recover") if said == Some(accounts::INVALID_INPUT) => {
+                return (RECOVERY_CODE_LENGTH, false);
+            }
+            Some("/api/auth/login" | "/api/auth/register")
+                if said == Some(accounts::INVALID_INPUT) =>
+            {
+                return (USERNAME_ERROR, false);
             }
             Some("/api/preferences") if said == Some(accounts::INVALID_INPUT) => {
                 return (HOURS_CHECK, false);

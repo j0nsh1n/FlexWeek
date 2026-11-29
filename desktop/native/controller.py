@@ -507,6 +507,9 @@ class NativeSession(QObject):
         planning = self.planning
         if self._idle(ticket):
             self._say(flexweek_engine.session_fail_words(planning, error.status, error.message))
+            reload_words = flexweek_engine.session_fail_reload(error.status, error.message)
+            if reload_words is not None:
+                self.load_week(self.week_start, discard=True, said=reload_words)
 
     def _drop_setup(self) -> None:
         """Unsent setup answers and queued preference saves belong to the account that gave them."""
