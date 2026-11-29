@@ -1145,6 +1145,11 @@ class AccountBridge(QObject):
         return len(self._windows) < MAX_WORK_WINDOWS
 
     @Property(str, notify=changed)
+    def cutoffNote(self) -> str:  # noqa: N802 — QML name
+        """The line under the study-hours cards while the cutoff is the default one."""
+        return flexweek_engine.setup_cutoff_note(self._cutoff, self._step == HOMEWORK)
+
+    @Property(str, notify=changed)
     def workMessage(self) -> str:  # noqa: N802 — QML name
         if self._windows:
             return "FlexWeek plans homework only during these hours."
@@ -1618,6 +1623,8 @@ class AccountBridge(QObject):
         self._cutoff = cutoff if isinstance(cutoff, str) else ""
         self._school_custom = self._school_custom or bool(self._cutoff)
         self._saved_cutoff = self._cutoff
+        # A new account opens on the engine's default time, which does not make the school card Custom.
+        self._cutoff = flexweek_engine.setup_starting_cutoff(self._cutoff or None, self._state.new_account)
         planning = prefs.get("planning_style") or "suggest"
         self._planning = planning if planning in {item[0] for item in PLANNING_STYLES} else "suggest"
         self._drag = drag_step(prefs.get("drag_step_min"))

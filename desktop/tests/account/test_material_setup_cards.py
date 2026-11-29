@@ -155,15 +155,59 @@ def test_no_reminders_is_written_as_reminders_off(
 def test_the_defaults_a_student_never_touches_stay_the_defaults(
     qapp: QApplication, material_launches: LightLaunches
 ) -> None:
-    """The cutoff and the drag step are not on the simple cards, and stay no limit and 15 minutes."""
+    """The cutoff and the drag step are not on the simple cards. A new account stops homework at 10 PM
+    ("Any time, but stop at 10 PM"); the drag step stays 15 minutes."""
     window, bridge = _start(qapp, material_launches, "defaults")
-    assert bridge.cutoff == "" and bridge.dragStep == 15
+    assert bridge.cutoff == "22:00" and bridge.dragStep == 15
+    assert bridge.power is False
     bridge.setupNext()
     bridge.setupNext()
     _finish(qapp, window, bridge)
     prefs = window.session.preferences
-    assert not prefs.get("day_cutoff")
+    assert prefs["day_cutoff"] == "22:00"
     assert prefs.get("drag_step_min", 15) == 15
+
+
+def test_a_new_account_keeps_ten_pm_even_when_it_skips_the_school_step(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "ten_pm_skipped")
+    bridge.setupSkip()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    bridge.setStudyPreset("after_school")
+    _finish(qapp, window, bridge)
+    assert window.session.preferences["day_cutoff"] == "22:00"
+
+
+def test_a_cutoff_chosen_in_setup_replaces_the_new_account_default(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "ten_pm_changed")
+    bridge.setSchoolPreset("custom")
+    bridge.setCutoff("21:00")
+    bridge.setupNext()
+    wait_until(qapp, lambda: _step_saved(window, HOMEWORK))
+    assert bridge.cutoffNote == ""
+    _finish(qapp, window, bridge)
+    assert window.session.preferences["day_cutoff"] == "21:00"
+
+
+def test_the_study_hours_step_says_homework_is_planned_by_ten_pm(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    said = "Homework is planned no later than 10:00 PM. You can change this in Settings."
+    window, bridge = _start(qapp, material_launches, "ten_pm_note")
+    assert bridge.cutoffNote == ""
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    assert bridge.cutoffNote == said
+    for card in ("after_school", "evenings", "anytime"):
+        bridge.setStudyPreset(card)
+        assert bridge.cutoffNote == said
+    wait_until(qapp, lambda: shown(window, "setupCutoffNote"))
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    assert bridge.cutoffNote == ""
 
 
 def test_the_detailed_controls_show_only_after_the_card_that_means_them(

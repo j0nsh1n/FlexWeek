@@ -1550,6 +1550,14 @@ class NativeSession(QObject):
             self.preferences = json.loads(merged)
         self.flush_setup()
 
+    def keep_new_account_defaults(self, new_account: bool) -> None:
+        """Queue what a new account's Setup starts with (the engine decides what that is)."""
+        self.keep_setup(
+            json.loads(
+                flexweek_engine.setup_new_account_updates_json(json.dumps(self.preferences), new_account)
+            )
+        )
+
     def flush_setup(self) -> None:
         """Write what setup kept. Preferences go first: the week's save can start a plan. While a
         request is out, this waits, and the next idle turn sends whatever is still kept."""

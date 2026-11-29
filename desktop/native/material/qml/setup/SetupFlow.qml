@@ -360,6 +360,19 @@ FocusScope {
                 Accessible.name: text
             }
 
+            Text {
+                objectName: "setupCutoffNote"
+                width: parent.width
+                visible: text !== ""
+                text: bridge ? bridge.cutoffNote : ""
+                wrapMode: Text.WordWrap
+                color: m3Palette.inkMuted
+                font.family: M3Font.family
+                font.pixelSize: M3Font.px(12)
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+
             Item {
                 width: parent.width
                 readonly property bool stackedFooter: root.phone || (leftBtns.implicitWidth + rightBtns.implicitWidth + 16 > width)
