@@ -3019,7 +3019,7 @@ class NativeSession(QObject):
         """Whether Plan asks about the unfinished `items` first, and with what words. Once a week."""
         return json.loads(
             flexweek_engine.session_before_planning(
-                json.dumps(items), self.week_start, self.plan_asked_week
+                json.dumps(items), self.week_start, self.plan_asked_week, json.dumps(self.preferences)
             )
         )
 

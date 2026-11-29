@@ -926,17 +926,18 @@ const PLANNING_BUSY: &str = "Already planning\u{2026}";
 pub enum BeforePlanning {
     /// Plan straight on.
     Go,
-    /// Ask "Before planning" first; `body` names what is waiting.
-    Ask { body: String },
+    /// Ask "Before planning" first; `body` names what is waiting, `pick` is the card picked at first.
+    Ask { body: String, pick: usize },
 }
 
 impl BeforePlanning {
     pub fn to_json(&self) -> Value {
         match self {
             Self::Go => json!({ "kind": "go" }),
-            Self::Ask { body } => json!({
+            Self::Ask { body, pick } => json!({
                 "kind": "ask",
                 "body": body,
+                "pick": pick,
                 "not_now_words": NOT_NOW_WORDS,
             }),
         }
@@ -949,6 +950,7 @@ pub fn before_planning(
     items: &[Value],
     week_start: &str,
     asked_week: Option<&str>,
+    prefs: &Value,
 ) -> BeforePlanning {
     if items.is_empty() || asked_week == Some(week_start) {
         return BeforePlanning::Go;
@@ -965,10 +967,22 @@ pub fn before_planning(
     if carried > 0 {
         parts.push(format!("{carried} left from last week"));
     }
+    // A student who drags homework onto the calendar themselves starts on Not now; everyone else on Plan
+    // into this week (Jonathan, 2026-11-29).
+    let pick = if prefs.get("planning_style").and_then(Value::as_str) == Some("manual") {
+        PICK_NOT_NOW
+    } else {
+        PICK_PLAN
+    };
     BeforePlanning::Ask {
         body: parts.join(", "),
+        pick,
     }
 }
+
+/// The "Before planning" cards in the order they are drawn: Plan into this week, Mark as finished, Not now.
+const PICK_PLAN: usize = 0;
+const PICK_NOT_NOW: usize = 2;
 
 /// Whether "Plan into this week" may start now, and what to say when it may not.
 #[derive(Debug, Clone, PartialEq, Eq)]

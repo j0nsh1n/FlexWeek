@@ -50,6 +50,15 @@ def test_the_question_uses_the_widgets_words_and_answers(qapp, window, monkeypat
     assert said == []
 
 
+def test_a_student_who_drags_homework_in_themselves_starts_on_not_now(qapp, window, monkeypatch) -> None:
+    # Jonathan, 2026-11-29: "I'll drag it onto the calendar myself" starts the question on Not now.
+    window.session.preferences = {**(window.session.preferences or {}), "planning_style": "manual"}
+    root, said = _asked(qapp, window, monkeypatch)
+    assert find(root, "prompt_card_not").property("picked") is True
+    assert find(root, "prompt_card_plan").property("picked") is False
+    assert said == []
+
+
 @pytest.mark.parametrize(
     ("button", "expected"),
     [

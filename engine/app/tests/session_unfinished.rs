@@ -1398,23 +1398,27 @@ fn plan_asks_before_planning_once_a_week() {
     let items = vec![waiting("overdue", "a"), waiting("left_from_last_week", "b")];
     // Not asked yet this week: ask, naming what is waiting in the words the question shows.
     assert_eq!(
-        before_planning(&items, WEEK, None),
+        before_planning(&items, WEEK, None, &json!({})),
         BeforePlanning::Ask {
-            body: "1 overdue, 1 left from last week".to_string()
+            body: "1 overdue, 1 left from last week".to_string(),
+            pick: 0,
         }
     );
     // Asked for another week: this week is still new.
     assert!(matches!(
-        before_planning(&items, WEEK, Some(PREV_WEEK)),
+        before_planning(&items, WEEK, Some(PREV_WEEK), &json!({})),
         BeforePlanning::Ask { .. }
     ));
     // Asked for this week, whatever the answer was: straight on.
     assert_eq!(
-        before_planning(&items, WEEK, Some(WEEK)),
+        before_planning(&items, WEEK, Some(WEEK), &json!({})),
         BeforePlanning::Go
     );
     // Nothing waiting: straight on, asked or not.
-    assert_eq!(before_planning(&[], WEEK, None), BeforePlanning::Go);
+    assert_eq!(
+        before_planning(&[], WEEK, None, &json!({})),
+        BeforePlanning::Go
+    );
 }
 
 #[test]
@@ -1561,4 +1565,20 @@ fn a_future_session_the_student_pinned_is_not_a_solve_target_for_overdue_work() 
         (made, overdue_targets),
         (vec!["new-1".to_string()], vec!["new-1".to_string()])
     );
+}
+
+#[test]
+fn a_student_who_drags_homework_in_themselves_is_asked_with_not_now_picked() {
+    // Jonathan, 2026-11-29: "I'll drag it onto the calendar myself" starts on Not now (the third card);
+    // the other two planning styles start on Plan into this week (the first).
+    let items = vec![waiting("overdue", "a")];
+    let pick = |prefs: Value| match before_planning(&items, WEEK, None, &prefs) {
+        BeforePlanning::Ask { pick, .. } => pick,
+        BeforePlanning::Go => panic!("asked"),
+    };
+    assert_eq!(pick(json!({ "planning_style": "manual" })), 2);
+    assert_eq!(pick(json!({ "planning_style": "suggest" })), 0);
+    assert_eq!(pick(json!({ "planning_style": "auto" })), 0);
+    assert_eq!(pick(json!({})), 0);
+    assert_eq!(pick(Value::Null), 0);
 }

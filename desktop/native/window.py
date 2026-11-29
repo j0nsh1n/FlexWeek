@@ -1571,7 +1571,7 @@ class NativeWindow(QObject):
         page = self._material_shown()
         if page is not None:
             page.bridge.sheets.pose_question(
-                self.before_planning_question(decision["body"]),
+                self.before_planning_question(decision["body"], decision["pick"]),
                 {
                     "plan": plan_them,
                     "did": asked(did_them),
@@ -1582,9 +1582,10 @@ class NativeWindow(QObject):
             )
 
     @staticmethod
-    def before_planning_question(body: str) -> dict:
-        """What Plan asks when homework is left over, for Material's prompt: three choice cards, Plan into
-        this week picked first (Jonathan, 2026-11-28)."""
+    def before_planning_question(body: str, pick: int = 0) -> dict:
+        """What Plan asks when homework is left over, for Material's prompt: three choice cards. `pick` is the
+        card picked at first: Plan into this week, or Not now for a student who drags homework in
+        themselves (Jonathan, 2026-11-28 and 2026-11-29)."""
         return {
             "id": "before-planning",
             "title": "Before planning",
@@ -1603,7 +1604,7 @@ class NativeWindow(QObject):
                     "line": "They stay on the list, and you won't be asked again this week.",
                 },
             ],
-            "pick": 0,
+            "pick": pick,
             "confirm": "Continue",
         }
 

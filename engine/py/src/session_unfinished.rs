@@ -238,12 +238,14 @@ fn session_plan_unfinished(args: &str) -> PyResult<String> {
     })
 }
 
-/// Whether Plan asks "Before planning" first: `{"kind": "go"}` or `{"kind": "ask", "body": ...}`.
+/// Whether Plan asks "Before planning" first: `{"kind": "go"}` or `{"kind": "ask", "body": ...,
+/// "pick": ...}`. `prefs` is the account's preferences as JSON (null before they arrive).
 #[pyfunction]
 fn session_before_planning(
     items: &str,
     week_start: &str,
     asked_week: Option<&str>,
+    prefs: &str,
 ) -> PyResult<String> {
     guard(|| {
         let value: Value = serde_json::from_str(items)
@@ -251,7 +253,9 @@ fn session_before_planning(
         let Value::Array(items) = value else {
             return Err(PyTypeError::new_err("items must be a JSON list"));
         };
-        Ok(before_planning(&items, week_start, asked_week)
+        let prefs: Value = serde_json::from_str(prefs)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        Ok(before_planning(&items, week_start, asked_week, &prefs)
             .to_json()
             .to_string())
     })
