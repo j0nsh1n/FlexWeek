@@ -141,6 +141,7 @@ class SheetsBridge(QObject):
     _late_running: dict | None
     _late_waiting: tuple[str, str] | None
     _noted: str | None
+    _refused_seen: int | None
 
     def __init__(self, window: QObject, parent: QObject) -> None:
         super().__init__(parent)
@@ -206,6 +207,7 @@ class SheetsBridge(QObject):
         self._routine_error = ""
         # The moved-day note the open sheet last showed; None until the sheet's first showing.
         self._noted = None
+        self._refused_seen = None
         # The figures a spread save took before it wrote.
         self._spread_plan: Any = None
         self._paused = False
@@ -335,6 +337,7 @@ class SheetsBridge(QObject):
         self._ask_handlers = None
         self._manage_note = ""
         self._noted = None
+        self._refused_seen = None
         self._publish()
 
     def _close(self) -> None:
@@ -1958,6 +1961,15 @@ class SheetsBridge(QObject):
                 moved=self._form.get("movedNote"),
                 when_moved=self._form.get("whenMovedNote"),
                 noted=self._noted,
+            )
+        )
+        # A refused Next or Save is said aloud once; the sheet's own focus move is the form's focusSeq.
+        self._run(
+            self._plan(
+                "refusal_edge",
+                seq=self._form.get("focusSeq"),
+                note=self._form.get("focusNote"),
+                seen=self._refused_seen,
             )
         )
         self.changed.emit()

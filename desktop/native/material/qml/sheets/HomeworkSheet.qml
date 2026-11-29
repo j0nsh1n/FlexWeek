@@ -14,6 +14,17 @@ SheetFrame {
     onCloseRequested: sheets.closeSheet()
     M3Palette { id: pal; theme: root.theme }
 
+    // A refused Next or Save moves the keyboard to the first bad field. The form counts the refusals, so
+    // a second refusal of the same field moves it again. The wait lets a step that was shown again appear.
+    readonly property int refusals: f.focusSeq === undefined ? 0 : f.focusSeq
+    onRefusalsChanged: Qt.callLater(root.focusRefused)
+    function focusRefused() {
+        var fields = { title: titleField, due: dueField, when: whenDayField, estimate: estimateField }
+        var target = fields[f.focusField]
+        if (target && target.visible && target.enabled)
+            root.focusTarget(target).forceActiveFocus()
+    }
+
     Row {
         visible: root.step >= 0
         width: parent.width
@@ -81,6 +92,7 @@ SheetFrame {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             label: "Title"
+            problem: !!root.f.titleProblem
             placeholder: "e.g. History essay"
             wanted: root.f.title ? root.f.title : ""
             onTextEdited: (value) => root.sheets.setText("title", value)
@@ -108,6 +120,7 @@ SheetFrame {
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
                 label: "Due"
+                problem: !!root.f.dueProblem
                 options: root.f.dueOptions ? root.f.dueOptions : []
                 value: root.f.dueDate
                 onPicked: (v) => root.sheets.setText("dueDate", v)
@@ -167,6 +180,7 @@ SheetFrame {
                 width: parent.width
                 spacing: 12
                 PickerField {
+                    id: whenDayField
                     objectName: "homeworkWhenDay"
                     width: (parent.width - 12) / 2
                     theme: root.theme
@@ -174,6 +188,7 @@ SheetFrame {
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     label: "Day"
+                    problem: !!root.f.whenProblem
                     accessName: root.f.whenDayAccess ? root.f.whenDayAccess : ""
                     options: root.f.dayOptions ? root.f.dayOptions : []
                     value: root.f.whenDay
@@ -187,6 +202,7 @@ SheetFrame {
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     label: "Pinned time"
+                    problem: !!root.f.whenProblem
                     options: root.f.pinnedTimeOptions ? root.f.pinnedTimeOptions : []
                     value: root.f.whenTime
                     onPicked: (v) => root.sheets.setText("whenTime", v)
@@ -213,6 +229,7 @@ SheetFrame {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             label: "Estimated time"
+            problem: !!root.f.estimateProblem
             accessName: "Estimated time"
             suffix: root.f.estimateSuffix ? root.f.estimateSuffix : "min"
             wanted: root.f.estimate ? root.f.estimate : ""
@@ -576,6 +593,7 @@ SheetFrame {
             kind: "filled"
             text: root.f.primary ? root.f.primary : "Next"
             accessName: text
+            held: !!root.f.blocked
             enabled: root.f.primary === "Next" || (root.sheets && root.sheets.canSave)
             onClicked: root.sheets.next()
         }

@@ -15,6 +15,8 @@ Item {
     property var options: []
     property var value
     property string placeholder: ""
+    // The choice is refused: the outline and label are drawn in the error colour.
+    property bool problem: false
     readonly property int count: options ? options.length : 0
     signal picked(var value)
 
@@ -83,8 +85,8 @@ Item {
         radius: 6
         color: "transparent"
         // Material 3: focus thickens the field's own border in the accent; the label sits in its notch.
-        border.width: root.activeFocus || popup.opened ? 2 : (root.highContrast ? 1.5 : 1)
-        border.color: !root.enabled ? pal.disabledInk : (root.activeFocus || popup.opened ? pal.primary : pal.outline)
+        border.width: root.activeFocus || popup.opened || root.problem ? 2 : (root.highContrast ? 1.5 : 1)
+        border.color: !root.enabled ? pal.disabledInk : (root.problem ? pal.error : (root.activeFocus || popup.opened ? pal.primary : pal.outline))
     }
     Rectangle {
         visible: root.label !== ""
@@ -97,7 +99,7 @@ Item {
             id: labelText
             anchors.centerIn: parent
             text: root.label
-            color: root.activeFocus || popup.opened ? pal.primary : (root.enabled ? pal.inkMuted : pal.disabledInk)
+            color: root.problem ? pal.error : (root.activeFocus || popup.opened ? pal.primary : (root.enabled ? pal.inkMuted : pal.disabledInk))
             font.family: M3Font.family
             font.pixelSize: M3Font.px(12)
             font.weight: 400
