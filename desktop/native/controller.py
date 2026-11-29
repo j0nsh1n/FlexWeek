@@ -2119,7 +2119,7 @@ class NativeSession(QObject):
         """Plan my homework. Homework that already has a time keeps it, except a session of this week whose
         time has passed unfinished.
 
-        `everything` is Plan leftover homework. `only` finds new times for named work, and `with_rest`
+        `everything` is Replan all my homework. `only` finds new times for named work, and `with_rest`
         plans the rest of the week after it as Plan does. Nothing is placed before now.
         `earliest_first` (Place now) puts each named block at the first gap that fits all of it, instead
         of the planner's usual order, and says where it went in `placed_where`.

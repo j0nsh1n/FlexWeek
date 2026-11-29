@@ -103,7 +103,7 @@ def test_more_rows_work_without_any_widgets_button(
     assert labels == {
         "runningLate": "Running late",
         "quickFocusAction": "Quick focus",
-        "replanAll": "Plan leftover homework",
+        "replanAll": "Replan all my homework",
         "helpButton": "Help",
         "aboutButton": "About FlexWeek",
         "signOut": "Sign out",

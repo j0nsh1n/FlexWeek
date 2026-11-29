@@ -106,7 +106,7 @@ MORE_ROWS = (
     ("weekListRow", "Week as a list", "list"),
     ("routinesButton", "Routines", "repeat"),
     ("quickFocusAction", "Quick focus", "timer"),
-    ("replanAll", "Plan leftover homework", "autorenew"),
+    ("replanAll", "Replan all my homework", "autorenew"),
     ("copyDay", "Copy day", "calendar_view_day"),
     ("copyLastWeek", "Copy last week's fixed times", "content_copy"),
     ("restoreButton", "Copies of this week", "save"),
