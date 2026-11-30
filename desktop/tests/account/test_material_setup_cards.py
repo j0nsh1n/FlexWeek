@@ -556,11 +556,6 @@ def test_a_new_account_default_that_failed_to_save_is_sent_again_when_setup_fini
     window = material_launches.launch()
     bridge = account(window)
     real = window.session.client.request
-    fail_once(window.session, "PUT", "/api/preferences")
-    create(qapp, window, "ten_pm_retry")
-    through_recovery(qapp, window)
-    wait_until(qapp, lambda: window.session.client.request == real)
-    settle(qapp, window)
     cutoffs: list = []
 
     def request(verb, target, payload, on_success, on_error):
@@ -568,7 +563,14 @@ def test_a_new_account_default_that_failed_to_save_is_sent_again_when_setup_fini
             cutoffs.append(payload["day_cutoff"])
         return real(verb, target, payload, on_success, on_error)
 
+    # The counter sits under fail_once, so the failed save is not counted but a retry sent straight
+    # after it is.
     window.session.client.request = request
+    fail_once(window.session, "PUT", "/api/preferences")
+    create(qapp, window, "ten_pm_retry")
+    through_recovery(qapp, window)
+    wait_until(qapp, lambda: window.session.client.request == request)
+    settle(qapp, window)
     bridge.setupSkip()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
     bridge.setupNext()
