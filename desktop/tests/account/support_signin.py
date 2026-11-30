@@ -69,9 +69,7 @@ class Computer:
 
     def create_account(self, window: NativeWindow, name: str) -> None:
         """Make the account and leave setup, on the week."""
-        bridge = window._account_bridge()
-        bridge.showCreate()
-        bridge.setKeepSignedIn(False)
+        window._account_bridge().setKeepSignedIn(False)
         sign_up(self.qapp, window, name, PASSWORD)
         past_recovery(self.qapp, window)
         past_setup(self.qapp, window)

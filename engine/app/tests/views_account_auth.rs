@@ -645,21 +645,9 @@ fn clear_feedback_drops_status_and_field_errors_and_reports_change() {
 }
 
 #[test]
-fn every_form_starts_with_keep_me_signed_in_ticked() {
-    // J42: the choice made on one form does not leave the next, different form unticked.
-    for form in ["sign-in", "create", "reset"] {
-        for from in ["sign-in", "create", "reset"] {
-            if from == form {
-                continue;
-            }
-            let mut state = AuthState::new(false, false, true);
-            go_to(&mut state, from);
-            state.set_keep_signed_in(false);
-            go_to(&mut state, form);
-            assert!(state.keep_signed_in(), "{form} after {from} starts ticked");
-        }
-    }
+fn the_sign_in_screen_opens_with_keep_me_signed_in_ticked() {
     let mut state = AuthState::new(false, false, true);
+    assert!(state.keep_signed_in());
     state.set_keep_signed_in(false);
     state.show_sign_in(true);
     assert!(
@@ -669,18 +657,18 @@ fn every_form_starts_with_keep_me_signed_in_ticked() {
 }
 
 #[test]
-fn an_untick_stays_until_the_student_leaves_the_form() {
-    // J42 (privacy): showing the form the student is already on, as the window and the desktop
-    // tests do after the box was cleared, must not tick it again.
-    for form in ["sign-in", "create", "reset"] {
-        let mut state = AuthState::new(false, false, true);
-        go_to(&mut state, form);
-        state.set_keep_signed_in(false);
-        go_to(&mut state, form);
-        assert!(
-            !state.keep_signed_in(),
-            "{form}: showing the same form again keeps the student's untick"
-        );
+fn an_untick_carries_over_to_every_form_until_the_screen_closes() {
+    // J42 pick (2026-11-29): once unticked, the box stays unticked on all three forms.
+    for from in ["sign-in", "create", "reset"] {
+        for to in ["sign-in", "create", "reset"] {
+            let mut state = AuthState::new(false, false, true);
+            go_to(&mut state, from);
+            state.set_keep_signed_in(false);
+            go_to(&mut state, to);
+            assert!(!state.keep_signed_in(), "{from} -> {to} keeps the untick");
+            go_to(&mut state, from);
+            assert!(!state.keep_signed_in(), "{from} -> {to} -> {from}");
+        }
     }
 }
 

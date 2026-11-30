@@ -30,6 +30,7 @@ from desktop.tests.account.support import (
     pump,
     qml,
 )
+from desktop.tests.waiting import wait_until
 from desktop.tests.window_support import qapp  # noqa: F401
 
 SIGNED_OUT = "Signed out."
@@ -96,39 +97,69 @@ def test_an_error_is_in_the_error_colour_and_an_alert_but_signed_out_is_not(
     assert error_colour.red() > error_colour.green() and error_colour.red() > error_colour.blue()
 
 
-@pytest.mark.parametrize("form", ["showSignIn", "showCreate", "showReset"])
-def test_every_form_starts_with_keep_me_signed_in_ticked(
+FORMS = ["showSignIn", "showCreate", "showReset"]
+
+
+def test_the_sign_in_screen_opens_ticked(qapp: QApplication, material_launches: LightLaunches) -> None:
+    window = material_launches.launch()
+    pump(qapp)
+
+    assert account(window).keepSignedIn is True
+    assert qml(window, "keepSignedIn").property("checked") is True
+
+
+@pytest.mark.parametrize("other", FORMS)
+@pytest.mark.parametrize("form", FORMS)
+def test_an_untick_carries_over_to_every_form_and_back(
+    qapp: QApplication, material_launches: LightLaunches, form: str, other: str
+) -> None:
+    window = material_launches.launch()
+    bridge = account(window)
+    getattr(bridge, form)()
+    bridge.setKeepSignedIn(False)
+    getattr(bridge, other)()
+    pump(qapp)
+    assert bridge.keepSignedIn is False
+    assert qml(window, "keepSignedIn").property("checked") is False
+
+    getattr(bridge, form)()
+    pump(qapp)
+    assert bridge.keepSignedIn is False
+    assert qml(window, "keepSignedIn").property("checked") is False
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_closing_and_reopening_the_screen_ticks_it_again(
     qapp: QApplication, material_launches: LightLaunches, form: str
 ) -> None:
     window = material_launches.launch()
     bridge = account(window)
-    # Unticked on a different form first: the student moves on, the next form starts ticked.
-    getattr(bridge, "showCreate" if form != "showCreate" else "showReset")()
-    bridge.setKeepSignedIn(False)
-    pump(qapp)
-    assert qml(window, "keepSignedIn").property("checked") is False
-
     getattr(bridge, form)()
+    bridge.setKeepSignedIn(False)
+    bridge.show_sign_in(clear=True)
     pump(qapp)
 
     assert bridge.keepSignedIn is True
     assert qml(window, "keepSignedIn").property("checked") is True
 
 
-@pytest.mark.parametrize("form", ["showSignIn", "showCreate", "showReset"])
-def test_an_untick_stays_while_the_student_stays_on_the_form(
+@pytest.mark.parametrize("form", FORMS)
+def test_an_untick_reaches_the_session_when_the_form_is_submitted(
     qapp: QApplication, material_launches: LightLaunches, form: str
 ) -> None:
     window = material_launches.launch()
     bridge = account(window)
     getattr(bridge, form)()
     bridge.setKeepSignedIn(False)
-    getattr(bridge, form)()
-    pump(qapp)
+    getattr(bridge, "showCreate" if form != "showCreate" else "showReset")()
+    bridge.setUsername("sam_student")
+    bridge.setPassword("a-long-test-password")
+    bridge.setRecoveryCode("abcd-efgh")
+    bridge.setNewPassword("a-long-test-password")
+    bridge.submit()
+    wait_until(qapp, lambda: not window.session.busy)
 
-    assert bridge.keepSignedIn is False
     assert window.session.keep_signed_in is False
-    assert qml(window, "keepSignedIn").property("checked") is False
 
 
 # Each card's own button, and what a wrong answer says there: the sign-in words go under Password (and

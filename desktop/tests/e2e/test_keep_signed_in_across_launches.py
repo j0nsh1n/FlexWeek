@@ -77,19 +77,14 @@ def card(qapp: QApplication, window: NativeWindow):  # noqa: ANN201
 
 
 def create_account(qapp: QApplication, window: NativeWindow, name: str, *, keep: bool = True) -> None:
-    # The student opens the form first and then unticks it: every form starts ticked.
-    bridge = card(qapp, window)
-    bridge.showCreate()
-    bridge.setKeepSignedIn(keep)
+    card(qapp, window).setKeepSignedIn(keep)
     sign_up(qapp, window, name, PASSWORD)
     past_recovery(qapp, window)
     past_setup(qapp, window)
 
 
 def sign_in(qapp: QApplication, window: NativeWindow, name: str, *, keep: bool = True) -> None:
-    bridge = card(qapp, window)
-    bridge.showSignIn()
-    bridge.setKeepSignedIn(keep)
+    card(qapp, window).setKeepSignedIn(keep)
     signed_in(qapp, window, name, PASSWORD)
     wait_until(qapp, lambda: page(window) == "materialPage" and not window.session.busy)
 
@@ -138,6 +133,48 @@ def test_signing_in_without_it_forgets_a_session_kept_before(qapp: QApplication,
     wait_until(qapp, lambda: on_sign_in(window) and not window.session.busy)
     launches.kept.keep(TOKEN_LIKE)
     sign_in(qapp, window, "changed_mind", keep=False)
+    assert launches.kept.token() is None
+
+
+def test_resetting_the_password_with_the_box_cleared_keeps_nothing(
+    qapp: QApplication, launches: Launches
+) -> None:
+    window = launches.launch()
+    bridge = card(qapp, window)
+    bridge.setKeepSignedIn(False)
+    codes = sign_up(qapp, window, "forgot_it", PASSWORD)
+    past_recovery(qapp, window)
+    past_setup(qapp, window)
+    window.session.logout()
+    wait_until(qapp, lambda: on_sign_in(window) and not window.session.busy)
+    assert launches.kept.token() is None
+
+    bridge.setKeepSignedIn(False)
+    bridge.showReset()
+    assert bridge.keepSignedIn is False
+    bridge.setUsername("forgot_it")
+    bridge.setRecoveryCode(codes[0])
+    bridge.setNewPassword(PASSWORD + "-2")
+    bridge.submit()
+    wait_until(qapp, lambda: bridge.phase == "app" and not window.session.busy)
+    assert window.session.account is not None
+    assert launches.kept.token() is None
+    launches.quit(window)
+    assert opens_on_sign_in(qapp, launches.launch())
+
+
+def test_an_untick_on_sign_in_carries_to_create_account_and_nothing_is_kept(
+    qapp: QApplication, launches: Launches
+) -> None:
+    window = launches.launch()
+    bridge = card(qapp, window)
+    bridge.showSignIn()
+    bridge.setKeepSignedIn(False)
+    bridge.showCreate()
+    assert bridge.keepSignedIn is False
+    sign_up(qapp, window, "carried_over", PASSWORD)
+    past_recovery(qapp, window)
+    past_setup(qapp, window)
     assert launches.kept.token() is None
 
 

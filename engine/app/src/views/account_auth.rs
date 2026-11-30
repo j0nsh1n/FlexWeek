@@ -312,17 +312,11 @@ impl AuthState {
         self.codes.clone()
     }
 
-    /// Each form starts ticked, whatever was chosen on the one before it. Showing the form the
-    /// student is already on keeps their own answer, so an untick is never undone before it is used.
-    fn start_form(&mut self, form: AuthPhase, fresh: bool) {
-        if fresh || self.phase != form {
-            self.keep_signed_in = true;
-        }
-    }
-
     pub fn show_sign_in(&mut self, clear: bool) {
-        self.start_form(AuthPhase::SignIn, clear);
+        // A fresh, cleared card is a new visit and starts ticked; every other call keeps the
+        // student's own untick, which carries over to the other forms until the screen closes.
         if clear {
+            self.keep_signed_in = true;
             self.username.clear();
             self.password.clear();
             self.code.clear();
@@ -335,7 +329,6 @@ impl AuthState {
     }
 
     pub fn show_create(&mut self) {
-        self.start_form(AuthPhase::Create, false);
         self.phase = AuthPhase::Create;
         self.clear_problems();
         self.status.clear();
@@ -343,7 +336,6 @@ impl AuthState {
     }
 
     pub fn show_reset(&mut self) {
-        self.start_form(AuthPhase::Reset, false);
         self.phase = AuthPhase::Reset;
         self.clear_problems();
         self.status.clear();
