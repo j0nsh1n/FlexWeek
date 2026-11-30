@@ -82,7 +82,7 @@ def test_the_dev_release_script_starts_the_workflow_on_main() -> None:
     assert SCRIPT_PATH.is_file()
     assert (SCRIPT_PATH.stat().st_mode & 0o111) != 0, "Script must be executable"
     assert "set -euo pipefail" in SCRIPT
-    # Back on GitHub Actions from 2026-11-30 while Depot's billing is sorted out.
+    # On GitHub Actions; it ran on Depot CI from 2026-11-24 to 2026-11-29.
     assert "gh workflow run dev-build.yml --repo j0nsh1n/FlexWeek --ref main" in SCRIPT
     assert "ci dispatch" not in SCRIPT
     assert "gh release create" not in SCRIPT

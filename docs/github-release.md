@@ -45,20 +45,20 @@ The steps for a release, in order. The block above is the release body only.
 Before the tag
 
 1. Merge the fixes planned for the release. Every pull request has green checks.
-2. Run both release workflows by hand on main with no tag: "Release packages" on GitHub
-   Actions (the Windows installers) and "Release packages (Linux)" on Depot CI
-   (`depot ci dispatch --repo j0nsh1n/FlexWeek --workflow release-linux.yml --ref main`).
+2. Run both release workflows by hand on main with no tag on GitHub Actions: "Release packages"
+   (the Windows installers) and "Release packages (Linux)"
+   (`gh workflow run release-linux.yml --repo j0nsh1n/FlexWeek --ref main`).
    They build and test every package and upload nothing. Both must pass. If anyone can try the Windows
    installers from the run's artifacts on a real PC, do; otherwise say in the notes
    that they were not tried.
-3. Start a developer build with `scripts/dev-release.sh`. Depot CI normally publishes it in about four minutes.
+3. Start a developer build with `scripts/dev-release.sh`. GitHub Actions publishes it when the run finishes.
    Open the build for an hour and note its memory use. Decide whether to fix, name it under Known limits, or close it.
 4. Open the release pull request: `desktop/native/version.py` VERSION, the CHANGELOG
    heading `## [X.Y.Z] - <date>` over a new empty `## [Unreleased]`, Android
    `versionName` and `versionCode` (up by one), `docs/release-notes-vX.Y.Z.md`,
    `context.md`, `roadmap.md` and `README.md` up to date. Comment `@coderabbitai review`.
-   Run Verify by hand on the branch so every mutation shard runs (on Depot CI:
-   `depot ci dispatch --repo j0nsh1n/FlexWeek --workflow verify.yml --ref <branch>`). Merge when the
+   Run Verify by hand on the branch so every mutation shard runs
+   (`gh workflow run verify.yml --repo j0nsh1n/FlexWeek --ref <branch>`). Merge when the
    reviewer passes and every check is green.
 5. Use a developer build of the merged main, and try every visible control once in Material. What turns
    up becomes fixes before the tag.
@@ -70,8 +70,8 @@ Cutting the release
    workflow runs the same check first and stops when they differ.
 7. Create the GitHub release for `vX.Y.Z` as a draft, titled "FlexWeek X.Y.Z", with
    the body above and the release notes. Not a pre-release.
-8. Run both release workflows by hand with the tag: "Release packages" on GitHub Actions
-   and "Release packages (Linux)" on Depot CI (`--input tag=vX.Y.Z` to the dispatch above).
+8. Run both release workflows by hand with the tag: "Release packages" and "Release packages (Linux)"
+   (`-f tag=vX.Y.Z` to the `gh workflow run` above).
    They build from the tag, smoke-test each package and the packaged assistant helper,
    and upload eight files:
    `FlexWeek-Windows-x64-Setup.exe`, `FlexWeek-Windows-x64.msi`,
@@ -84,8 +84,7 @@ Cutting the release
    the same certificate as the previous release's APK.
 10. Check all ten files are on the draft and every checksum matches: download each and
     run `sha256sum -c`.
-11. Publish as latest. Publishing starts the GitHub "Release packages" again (Depot
-    cannot start on a release, so the Linux one does not run); its upload steps skip
+11. Publish as latest. Publishing starts both "Release packages" workflows again; their upload steps skip
     every file already on the release, so the checked files stay as they are. Cancel
     that run if you do not need it. To replace a file on purpose, delete it from the
     release first.

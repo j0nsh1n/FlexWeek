@@ -1,5 +1,5 @@
-# Runs on GitHub Actions again from 2026-11-30, like the checks (verify.yml), while Depot's billing is sorted
-# out. It ran on Depot from 2026-11-24.
+# On GitHub Actions, like every workflow (Jonathan, 2026-11-30). It ran on Depot CI from 2026-11-24
+# to 2026-11-29.
 name: Developer build
 
 on:

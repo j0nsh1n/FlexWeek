@@ -1,8 +1,6 @@
-# The Linux downloads (tar.gz and AppImage) for a release, on Depot CI. Depot cannot start on
-# "release published", so after publishing a release run it by hand with the tag:
-#   depot ci dispatch --repo j0nsh1n/FlexWeek --workflow release-linux.yml --ref main --input tag=vX.Y.Z
-# The Windows installers stay on GitHub Actions (.github/workflows/release-windows.yml), which has
-# Windows runners and starts by itself when the release is published.
+# The Linux downloads (tar.gz and AppImage) for a release. Like the Windows installers
+# (release-windows.yml), it starts by itself when a release is published. It ran on Depot CI from
+# 2026-11-24 to 2026-11-30, started by hand there.
 name: Release packages (Linux)
 
 # Builds the Linux downloads and attaches them to the GitHub release named by `tag`. Pull
@@ -13,6 +11,8 @@ name: Release packages (Linux)
 # directory, installed on Windows and inside a tar.gz or AppImage on Linux.
 # The window is native Qt widgets. Chromium is not in the package.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -24,14 +24,17 @@ on:
       - "desktop/build_windows.ps1"
       - "desktop/build_linux.sh"
       - "desktop/package_linux.sh"
-      - ".depot/workflows/release-linux.yml"
+      - ".github/workflows/release-linux.yml"
 
 permissions:
   contents: write
 
 jobs:
   linux:
-    runs-on: depot-ubuntu-24.04 # was: ubuntu-24.04. Mapped standard GitHub runner to Depot equivalent.
+    # Developer builds are published as releases too (tag dev, dev-<sha>); the downloads are only
+    # for version tags, so those releases skip this job instead of failing the tag check.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
