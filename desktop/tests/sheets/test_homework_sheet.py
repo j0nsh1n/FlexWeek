@@ -332,8 +332,16 @@ def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_na
     # Squeeze the row to less than the two notes plus the gap but more than the wider note, so only the
     # wrapped layout can place both inside it.
     notes.setProperty("width", max(_prop(length, "implicitWidth"), _prop(focused, "implicitWidth")) + 4)
-    pump(qapp)
     assert _prop(notes, "width") < both
+    # A layout re-lays out on its next polish, which one event-loop pass does not always reach.
+    quick = find_named(root, "homeworkQuick")
+    wait_until(
+        qapp,
+        lambda: (
+            _prop(focused, "y") > _prop(length, "y")
+            and _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
+        ),
+    )
     _assert_under(root)
     sheets.forceClose()
     pump(qapp)
