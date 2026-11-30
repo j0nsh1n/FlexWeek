@@ -233,7 +233,7 @@ FocusScope {
 
             Column {
                 id: head
-                y: root.phone ? 14 : (root.tightStep ? 12 : 20)
+                y: root.phone ? 14 : 12
                 width: root.cardsWidth
                 spacing: 4
                 Text {

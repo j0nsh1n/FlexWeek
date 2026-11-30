@@ -1580,8 +1580,8 @@ class NativeSession(QObject):
             self.save()
 
     def _retry_new_account_cutoff(self, sent: str, kept: bool) -> None:
-        # The busy flag has already dropped when a failed save reports, so nothing else would send the
-        # queued retry until the student's next answer.
+        # Rust holds a failed 10 PM until Setup finishes; it only answers true when Setup already has,
+        # and the busy flag has dropped by then, so nothing else would send it.
         if self._setup.retry_new_account_cutoff(sent, kept):
             QTimer.singleShot(0, self, self.flush_setup)
 

@@ -316,7 +316,8 @@ impl SetupQueueHandle {
         guard(|| Ok(self.locked()?.has_pending()))
     }
 
-    /// Queue a new account's 10:00 PM again when the save that carried it failed (`kept` is false).
+    /// Hold a new account's 10:00 PM for one retry when the save that carried it failed (`kept` is false);
+    /// it goes out when Setup finishes, and this answers true only if Setup already has.
     fn retry_new_account_cutoff(&self, sent: &str, kept: bool) -> PyResult<bool> {
         guard(|| {
             let sent = parse_object(sent, "sent updates")?;

@@ -550,7 +550,7 @@ def test_signing_in_to_another_account_does_not_give_it_the_new_account_default(
     assert bridge.cutoff == ""
 
 
-def test_a_new_account_default_that_failed_to_save_is_sent_again(
+def test_a_new_account_default_that_failed_to_save_is_sent_again_when_setup_finishes(
     qapp: QApplication, material_launches: LightLaunches
 ) -> None:
     window = material_launches.launch()
@@ -561,12 +561,37 @@ def test_a_new_account_default_that_failed_to_save_is_sent_again(
     through_recovery(qapp, window)
     wait_until(qapp, lambda: window.session.client.request == real)
     settle(qapp, window)
+    cutoffs: list = []
+
+    def request(verb, target, payload, on_success, on_error):
+        if verb == "PUT" and target.startswith("/api/preferences") and "day_cutoff" in (payload or {}):
+            cutoffs.append(payload["day_cutoff"])
+        return real(verb, target, payload, on_success, on_error)
+
+    window.session.client.request = request
     bridge.setupSkip()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
     bridge.setupNext()
     wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    settle(qapp, window)
+    assert cutoffs == []
     _finish(qapp, window, bridge)
+    assert cutoffs == ["22:00"]
     assert (window.session.preferences or {}).get("day_cutoff") == "22:00"
+
+
+def test_the_setup_heading_stays_put_on_every_desktop_step(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "heading_steady")
+    seen = []
+    for step in (WEEK, HOMEWORK, REMINDERS):
+        wait_until(qapp, lambda step=step: bridge.setupStep == step)
+        settle(qapp, window)
+        seen.append(_scene_rect(qml(quick_of(window).root, "setupTitle"))[1])
+        if step != REMINDERS:
+            bridge.setupNext()
+    assert len(set(seen)) == 1, seen
 
 
 def test_skipping_the_school_step_puts_the_cutoff_back_to_what_is_saved(
