@@ -223,7 +223,7 @@ SheetFrame {
         // each other they keep 16 px apart; when they do not fit, the second drops under the first with 4 px.
         GridLayout {
             id: noteRow
-            objectName: "homeworkNotes"
+            objectName: "homeworkLengthNotes"
             width: parent.width
             columnSpacing: 16
             rowSpacing: 4

@@ -294,7 +294,7 @@ def _prop(item, name: str) -> float:
 def _assert_beside(root) -> None:
     length = find_named(root, "homeworkEstimateNote")
     focused = find_named(root, "homeworkFocusedLine")
-    notes = find_named(root, "homeworkNotes")
+    notes = find_named(root, "homeworkLengthNotes")
     quick = find_named(root, "homeworkQuick")
     assert _prop(focused, "y") == _prop(length, "y")
     assert _prop(focused, "x") - (_prop(length, "x") + _prop(length, "width")) == 16
@@ -305,7 +305,7 @@ def _assert_beside(root) -> None:
 def _assert_under(root) -> None:
     length = find_named(root, "homeworkEstimateNote")
     focused = find_named(root, "homeworkFocusedLine")
-    notes = find_named(root, "homeworkNotes")
+    notes = find_named(root, "homeworkLengthNotes")
     quick = find_named(root, "homeworkQuick")
     assert _prop(focused, "y") - (_prop(length, "y") + _prop(length, "height")) == 4
     assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
@@ -322,7 +322,7 @@ def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_na
     pump(qapp)
     length = find_named(root, "homeworkEstimateNote")
     focused = find_named(root, "homeworkFocusedLine")
-    notes = find_named(root, "homeworkNotes")
+    notes = find_named(root, "homeworkLengthNotes")
     both = _prop(length, "width") + 16 + _prop(focused, "width")
     assert both <= _prop(notes, "width"), "a desktop-wide sheet has room for both notes in one row"
     _assert_beside(root)
@@ -351,7 +351,7 @@ def test_the_focused_line_still_fits_the_row_at_480_px_with_larger_text(
     try:
         sheets.editHomework("essay")
         pump(qapp)
-        notes = find_named(root, "homeworkNotes")
+        notes = find_named(root, "homeworkLengthNotes")
         focused = find_named(root, "homeworkFocusedLine")
         assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
         sheets.forceClose()
@@ -372,7 +372,7 @@ def test_the_notes_row_takes_no_space_while_both_notes_are_empty(
     pump(qapp)
     estimate = find_named(root, "homeworkEstimate")
     assert estimate.property("visible") is True, "the How long section must be showing"
-    assert find_named(root, "homeworkNotes").property("visible") is False
+    assert find_named(root, "homeworkLengthNotes").property("visible") is False
     quick = find_named(root, "homeworkQuick")
     assert _prop(quick, "y") == _prop(estimate, "y") + _prop(estimate, "height") + 12
     sheets.forceClose()
