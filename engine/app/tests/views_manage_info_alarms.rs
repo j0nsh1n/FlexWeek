@@ -779,6 +779,28 @@ fn the_offset_from_utc_comes_from_two_reads_of_the_same_moment() {
         utc_offset_min(1_798_761_599, "2027-01-01T01:00:01").unwrap(),
         60
     );
+    // The widest zones and a 45-minute one, from 18:00 UTC on 29 Nov 2026.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-30T08:00:00").unwrap(),
+        840
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T06:00:00").unwrap(),
+        -720
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T23:45:00").unwrap(),
+        345
+    );
+    // Reads up to a few minutes apart still land on the zone, either way round.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T10:07:00").unwrap(),
+        -480
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200 + 59, "2026-11-29T09:53:00").unwrap(),
+        -480
+    );
     // Before 1970 (the epoch itself, west of UTC).
     assert_eq!(utc_offset_min(0, "1969-12-31T16:00:00").unwrap(), -480);
     for bad in [
