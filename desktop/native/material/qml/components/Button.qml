@@ -13,6 +13,11 @@ Item {
     property string accessName: ""
     // A quiet button that stays readable while disabled: muted ink at full opacity, not the 38 % disabled ink.
     property bool mutedWhenDisabled: false
+    // A filled button that is still clickable but should not look ready (a step the student must fix first):
+    // 12 % of the accent over the sheet's surface, with the accent as its ink.
+    property bool held: false
+    // The button's own value is refused: it is outlined in the error colour.
+    property bool problem: false
     signal clicked()
 
     readonly property bool quiet: kind === "text"
@@ -32,7 +37,7 @@ Item {
         if (!root.enabled)
             return root.quiet ? "transparent" : palette.disabledFill
         if (root.kind === "filled")
-            return palette.primary
+            return root.held ? Qt.tint(palette.dialogSurface, Qt.rgba(palette.primary.r, palette.primary.g, palette.primary.b, 0.12)) : palette.primary
         if (root.kind === "danger")
             return palette.error
         if (root.kind === "tonal")
@@ -43,7 +48,7 @@ Item {
         if (!root.enabled)
             return root.mutedWhenDisabled ? palette.inkMuted : palette.disabledInk
         if (root.kind === "filled")
-            return palette.inkPrimary
+            return root.held ? palette.primary : palette.inkPrimary
         if (root.kind === "danger")
             return palette.inkError
         if (root.kind === "danger-outlined")
@@ -59,9 +64,9 @@ Item {
         anchors.fill: parent
         radius: root.btnRadius
         color: root.fill
-        border.width: (root.kind === "outlined" || root.kind === "danger-outlined")
-                      ? (root.highContrast ? 1.5 : 1) : 0
-        border.color: root.kind === "danger-outlined" ? palette.error : palette.outline
+        border.width: root.problem ? 2 : ((root.kind === "outlined" || root.kind === "danger-outlined")
+                      ? (root.highContrast ? 1.5 : 1) : 0)
+        border.color: (root.problem || root.kind === "danger-outlined") ? palette.error : palette.outline
         Behavior on color {
             ColorAnimation {
                 duration: Motion.fade(200, root.reduceMotion)

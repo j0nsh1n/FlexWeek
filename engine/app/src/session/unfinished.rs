@@ -662,6 +662,8 @@ pub struct UnfinishedPlanInput<'a> {
     pub assignments_basis: &'a [Value],
     pub assignment_ids: &'a [String],
     pub now: ClockNow<'a>,
+    /// The rest of the week is planned after these, so work too short to plan does not stop the plan.
+    pub with_rest: bool,
 }
 
 /// Result of preparing unfinished or overdue homework for a solve run.
@@ -669,6 +671,9 @@ pub struct UnfinishedPlanInput<'a> {
 pub enum UnfinishedPlan {
     /// Nothing to solve: show these words instead.
     Say(String),
+    /// Nothing of the named work can be planned, but the rest of the week still is: say these words
+    /// first, then plan on with `blocks` as they are.
+    RestOnly { say: String, blocks: Vec<Value> },
     /// Provisional blocks (with any new sessions appended), newly created block IDs, and separate
     /// ordinary vs. overdue solve targets (disjoint; their union is `targets`).
     Ready {
@@ -682,7 +687,16 @@ pub enum UnfinishedPlan {
 impl UnfinishedPlan {
     pub fn to_json(&self) -> Value {
         match self {
-            Self::Say(words) => json!({ "say": words }),
+            Self::Say(words) => json!({ "say": words, "go_on": false }),
+            Self::RestOnly { say, blocks } => json!({
+                "say": say,
+                "go_on": true,
+                "blocks": blocks,
+                "made": [],
+                "ordinary_targets": [],
+                "overdue_targets": [],
+                "targets": [],
+            }),
             Self::Ready {
                 blocks,
                 made,
@@ -702,6 +716,16 @@ impl UnfinishedPlan {
                 })
             }
         }
+    }
+}
+
+fn kept_in_place(block: &Value, now_floor: Option<&Value>) -> Result<bool, String> {
+    if truthy(block.get("pinned")) {
+        return Ok(true);
+    }
+    match now_floor {
+        Some(floor) => planning::session_begun(block, floor).map_err(|err| err.message),
+        None => Ok(false),
     }
 }
 
@@ -739,6 +763,7 @@ pub fn plan_unfinished(
         return Ok(UnfinishedPlan::Say(WEEK_OVER.to_string()));
     }
     let first_day = start.map_or(0, |(day, _)| day);
+    let now_floor = start.map(|(day, minute)| json!([day, minute]));
 
     let overdue_list = overdue_ids(input.assignments, &input.now)?;
     let overdue: HashSet<&str> = overdue_list.iter().map(String::as_str).collect();
@@ -814,6 +839,14 @@ pub fn plan_unfinished(
             if truthy(block.get("start")) && !late && !missed.contains(id) {
                 continue;
             }
+            // Plan never moves homework the student placed by hand, or a session already under way.
+            if late
+                && truthy(block.get("start"))
+                && !missed.contains(id)
+                && kept_in_place(block, now_floor.as_ref())?
+            {
+                continue;
+            }
             if late {
                 push_unique(&mut overdue_targets, &mut overdue_seen, id.to_string());
             } else {
@@ -867,6 +900,9 @@ pub fn plan_unfinished(
         } else {
             short
         };
+        if input.with_rest {
+            return Ok(UnfinishedPlan::RestOnly { say: words, blocks });
+        }
         return Ok(UnfinishedPlan::Say(words));
     }
 
@@ -878,7 +914,111 @@ pub fn plan_unfinished(
     })
 }
 
-/// Plan into this week does not start while busy, in a conflict, or while a save is still waiting.
-pub fn plan_left_skipped(busy: bool, conflict: bool, pending_save: bool) -> bool {
-    busy || conflict || pending_save
+pub const NOT_NOW_WORDS: &str = "Nothing planned. Your homework is still in the side panel.";
+
+const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
+const WEEK_CONFLICT: &str =
+    "This week changed in another window. Choose More > Reload this week, then try again.";
+const PLANNING_BUSY: &str = "Already planning\u{2026}";
+
+/// What Plan does about overdue and left-over homework before it plans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BeforePlanning {
+    /// Plan straight on.
+    Go,
+    /// Ask "Before planning" first; `body` names what is waiting, `pick` is the id of the card picked at first.
+    Ask { body: String, pick: &'static str },
+}
+
+impl BeforePlanning {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Go => json!({ "kind": "go" }),
+            Self::Ask { body, pick } => json!({
+                "kind": "ask",
+                "body": body,
+                "pick": pick,
+                "not_now_words": NOT_NOW_WORDS,
+            }),
+        }
+    }
+}
+
+/// Plan asks about overdue and left-over homework at most once a week: once the shown week has been
+/// answered (any answer, or dismissed), Plan goes straight on. `items` is the unfinished list.
+pub fn before_planning(
+    items: &[Value],
+    week_start: &str,
+    asked_week: Option<&str>,
+    prefs: &Value,
+) -> BeforePlanning {
+    if items.is_empty() || asked_week == Some(week_start) {
+        return BeforePlanning::Go;
+    }
+    let overdue = items
+        .iter()
+        .filter(|item| item.get("left_over_state").and_then(Value::as_str) == Some("overdue"))
+        .count();
+    let carried = items.len() - overdue;
+    let mut parts = Vec::new();
+    if overdue > 0 {
+        parts.push(format!("{overdue} overdue"));
+    }
+    if carried > 0 {
+        parts.push(format!("{carried} left from last week"));
+    }
+    // A student who drags homework onto the calendar themselves starts on Not now; everyone else on Plan
+    // into this week (Jonathan, 2026-11-29).
+    let pick = if prefs.get("planning_style").and_then(Value::as_str) == Some("manual") {
+        PICK_NOT_NOW
+    } else {
+        PICK_PLAN
+    };
+    BeforePlanning::Ask {
+        body: parts.join(", "),
+        pick,
+    }
+}
+
+/// The ids of the "Before planning" cards a student starts on: Plan into this week, or Not now.
+const PICK_PLAN: &str = "plan";
+const PICK_NOT_NOW: &str = "not";
+
+/// Whether "Plan into this week" may start now, and what to say when it may not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanLeftGate {
+    Go,
+    /// Not now, and the student is told why.
+    Say(String),
+    /// Not now, and the window is busy with something that already says so.
+    Skip,
+}
+
+impl PlanLeftGate {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Go => json!({ "kind": "go" }),
+            Self::Say(words) => json!({ "kind": "say", "say": words }),
+            Self::Skip => json!({ "kind": "skip" }),
+        }
+    }
+}
+
+pub fn plan_left_gate(
+    busy: bool,
+    planning: bool,
+    conflict: bool,
+    pending_save: bool,
+) -> PlanLeftGate {
+    if planning {
+        PlanLeftGate::Say(PLANNING_BUSY.to_string())
+    } else if conflict {
+        PlanLeftGate::Say(WEEK_CONFLICT.to_string())
+    } else if pending_save {
+        PlanLeftGate::Say(SAVING_WAIT.to_string())
+    } else if busy {
+        PlanLeftGate::Skip
+    } else {
+        PlanLeftGate::Go
+    }
 }

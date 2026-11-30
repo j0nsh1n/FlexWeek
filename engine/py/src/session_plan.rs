@@ -154,6 +154,7 @@ fn session_prepare_plan(payload: &str) -> PyResult<String> {
             earliest_first: req_bool(map, "earliest_first")?,
             prepared_weeks: opt_map_of_objects(map, "prepared_weeks")?,
             overdue: overdue.as_deref(),
+            with_rest: req_bool(map, "with_rest")?,
         };
         let decision = prepare_plan(input).map_err(PyValueError::new_err)?;
         Ok(decision.to_json().to_string())
