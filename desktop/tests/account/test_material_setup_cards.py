@@ -26,11 +26,13 @@ from desktop.tests.account.support import (
     page,
     settle,
     shown,
+    sign_out,
     through_recovery,
 )
+from desktop.tests.logic_support import fail_once
 from desktop.tests.material_support import named, qml, quick_of, visuals
 from desktop.tests.waiting import wait_until
-from desktop.tests.window_support import look_file, qapp  # noqa: F401
+from desktop.tests.window_support import PASSWORD, look_file, qapp  # noqa: F401
 
 
 def _start(qapp: QApplication, launches: LightLaunches, name: str):
@@ -155,15 +157,63 @@ def test_no_reminders_is_written_as_reminders_off(
 def test_the_defaults_a_student_never_touches_stay_the_defaults(
     qapp: QApplication, material_launches: LightLaunches
 ) -> None:
-    """The cutoff and the drag step are not on the simple cards, and stay no limit and 15 minutes."""
+    """The cutoff and the drag step are not on the simple cards. A new account stops homework at 10 PM
+    ("Any time, but stop at 10 PM"); the drag step stays 15 minutes."""
     window, bridge = _start(qapp, material_launches, "defaults")
-    assert bridge.cutoff == "" and bridge.dragStep == 15
+    assert bridge.cutoff == "22:00" and bridge.dragStep == 15
+    assert bridge.power is False
     bridge.setupNext()
     bridge.setupNext()
     _finish(qapp, window, bridge)
     prefs = window.session.preferences
-    assert not prefs.get("day_cutoff")
+    assert prefs["day_cutoff"] == "22:00"
     assert prefs.get("drag_step_min", 15) == 15
+
+
+def test_a_new_account_keeps_ten_pm_even_when_it_skips_the_school_step(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "ten_pm_skipped")
+    bridge.setupSkip()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    bridge.setStudyPreset("after_school")
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    _finish(qapp, window, bridge)
+    assert window.session.preferences["day_cutoff"] == "22:00"
+
+
+def test_a_cutoff_chosen_in_setup_replaces_the_new_account_default(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "ten_pm_changed")
+    bridge.setSchoolPreset("custom")
+    bridge.setCutoff("21:00")
+    bridge.setupNext()
+    wait_until(qapp, lambda: _step_saved(window, HOMEWORK))
+    assert bridge.cutoffNote == ""
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    _finish(qapp, window, bridge)
+    assert window.session.preferences["day_cutoff"] == "21:00"
+
+
+def test_the_study_hours_step_says_homework_is_planned_by_ten_pm(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    said = "Homework is planned no later than 10:00 PM. You can change this in Settings."
+    window, bridge = _start(qapp, material_launches, "ten_pm_note")
+    assert bridge.cutoffNote == ""
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    assert bridge.cutoffNote == said
+    for card in ("after_school", "evenings", "anytime"):
+        bridge.setStudyPreset(card)
+        assert bridge.cutoffNote == said
+    wait_until(qapp, lambda: shown(window, "setupCutoffNote"))
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    assert bridge.cutoffNote == ""
 
 
 def test_the_detailed_controls_show_only_after_the_card_that_means_them(
@@ -403,14 +453,17 @@ def _setup_flow(window) -> QObject:
 def test_every_study_hours_card_ends_above_the_footer(
     qapp: QApplication, material_launches: LightLaunches
 ) -> None:
-    """At 1280x800 the Study hours step shows all its cards above the pinned footer, as the
-    School hours step does, instead of cutting the last row off at it."""
+    """At 1280x800 the Study hours step shows all its cards fully inside the scroller and above the
+    footer, with 4 px to spare, instead of cutting the last row off."""
     window, bridge = _start(qapp, material_launches, "study_fits")
     bridge.setupNext()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
     settle(qapp, window)
     flow = _setup_flow(window)
-    footer_top = _scene_rect(qml(flow, "setupFooterBar"))[1]
+    # What a student sees ends at the scroller's clip edge or the footer's top, whichever is higher.
+    visible_bottom = min(
+        _scene_rect(qml(flow, "setupScroll"))[3], _scene_rect(qml(flow, "setupFooterBar"))[1]
+    )
     cards = [
         item
         for item in visuals(flow)
@@ -418,7 +471,7 @@ def test_every_study_hours_card_ends_above_the_footer(
     ]
     assert len(cards) == 7
     for card in cards:
-        assert _scene_rect(card)[3] <= footer_top, card.objectName()
+        assert _scene_rect(card)[3] <= visible_bottom - 4, card.objectName()
 
 
 def test_the_high_contrast_preset_label_has_room(
@@ -441,3 +494,119 @@ def test_the_high_contrast_preset_label_has_room(
     ]
     assert len(labels) == 1
     assert float(swatches[0].property("width")) >= float(labels[0].property("implicitWidth"))
+
+
+def test_a_saved_default_cutoff_does_not_open_the_custom_card_when_setup_resumes(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    """The 10 PM a new account was given is not something the student chose, so leaving Setup on its
+    first step and coming back opens the same cards as before."""
+    window, bridge = _start(qapp, material_launches, "ten_pm_resumed")
+    wait_until(qapp, lambda: (window.session.preferences or {}).get("day_cutoff") == "22:00")
+    settle(qapp, window)
+    bridge.open_setup(window._setup_state(first_run=True), WEEK)
+    assert bridge.setupStep == WEEK
+    assert _picked(bridge.schoolCards) == ["8to3"]
+    assert bridge.power is False
+    assert bridge.cutoff == "22:00"
+
+
+def test_a_cutoff_the_student_chose_still_opens_the_custom_card_on_run_setup_again(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "nine_pm_again")
+    bridge.setSchoolPreset("custom")
+    bridge.setCutoff("21:00")
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    _finish(qapp, window, bridge)
+    window._run_setup_again()
+    wait_until(qapp, lambda: bridge.phase == "setup")
+    assert _picked(bridge.schoolCards) == ["custom"]
+    assert bridge.power is True
+    assert bridge.cutoff == "21:00"
+
+
+def test_signing_in_to_another_account_does_not_give_it_the_new_account_default(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    """A registration still on its recovery codes, then a sign-in to an older account that never
+    finished Setup: only the account that just registered gets 10 PM."""
+    window, bridge = _start(qapp, material_launches, "older_account")
+    wait_until(qapp, lambda: (window.session.preferences or {}).get("day_cutoff") == "22:00")
+    window.session.save_preferences({"day_cutoff": None})
+    settle(qapp, window)
+    wait_until(qapp, lambda: (window.session.preferences or {}).get("day_cutoff") is None)
+    sign_out(qapp, window)
+    create(qapp, window, "just_registered")
+    window.session.login("older_account", PASSWORD)
+    wait_until(qapp, lambda: (window.session.account or {}).get("username") == "older_account")
+    # The recovery page of the registration is still up, so older_account's Setup opens once it is closed.
+    through_recovery(qapp, window)
+    settle(qapp, window)
+    assert (window.session.preferences or {}).get("day_cutoff") is None
+    assert bridge.cutoff == ""
+
+
+def test_a_new_account_default_that_failed_to_save_is_sent_again_when_setup_finishes(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window = material_launches.launch()
+    bridge = account(window)
+    real = window.session.client.request
+    cutoffs: list = []
+
+    def request(verb, target, payload, on_success, on_error):
+        # Study hours' save carries the cutoff on record, still empty after the failure: not a retry.
+        if verb == "PUT" and target.startswith("/api/preferences") and (payload or {}).get("day_cutoff"):
+            cutoffs.append(payload["day_cutoff"])
+        return real(verb, target, payload, on_success, on_error)
+
+    # The counter sits under fail_once, so the failed save is not counted but a retry sent straight
+    # after it is.
+    window.session.client.request = request
+    fail_once(window.session, "PUT", "/api/preferences")
+    create(qapp, window, "ten_pm_retry")
+    through_recovery(qapp, window)
+    wait_until(qapp, lambda: window.session.client.request == request)
+    settle(qapp, window)
+    bridge.setupSkip()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    bridge.setupNext()
+    wait_until(qapp, lambda: bridge.setupStep == REMINDERS)
+    settle(qapp, window)
+    assert cutoffs == []
+    _finish(qapp, window, bridge)
+    assert cutoffs == ["22:00"]
+    assert (window.session.preferences or {}).get("day_cutoff") == "22:00"
+
+
+def test_the_setup_heading_stays_put_on_every_desktop_step(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    window, bridge = _start(qapp, material_launches, "heading_steady")
+    seen = []
+    for step in (WEEK, HOMEWORK, REMINDERS):
+        wait_until(qapp, lambda step=step: bridge.setupStep == step)
+        settle(qapp, window)
+        seen.append(_scene_rect(qml(quick_of(window).root, "setupTitle"))[1])
+        if step != REMINDERS:
+            bridge.setupNext()
+    assert len(set(seen)) == 1, seen
+
+
+def test_skipping_the_school_step_puts_the_cutoff_back_to_what_is_saved(
+    qapp: QApplication, material_launches: LightLaunches
+) -> None:
+    said = "Homework is planned no later than 10:00 PM. You can change this in Settings."
+    window, bridge = _start(qapp, material_launches, "skip_restores_cutoff")
+    bridge.setSchoolPreset("custom")
+    bridge.setCutoff("")
+    assert bridge.cutoff == ""
+    bridge.setupSkip()
+    wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
+    assert bridge.cutoff == "22:00"
+    assert bridge.cutoffNote == said
+    assert any("no homework after 10:00 PM" in row for row in bridge.chosenSoFar)

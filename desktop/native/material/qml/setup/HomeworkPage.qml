@@ -36,13 +36,14 @@ Column {
         }
     }
 
-    SectionTitle { theme: page.theme; text: "Study hours" }
+    // The pinned footer carries the 10 PM note, so the cards above it get the 8 px back here.
+    SectionTitle { theme: page.theme; text: "Study hours"; topPadding: 0 }
     GridLayout {
         id: studyGrid
         width: parent.width
         columns: width >= 440 ? 2 : 1
         columnSpacing: 12
-        rowSpacing: 8
+        rowSpacing: 12
         Repeater {
             model: bridge ? bridge.studyCards : []
             ChoiceCard {

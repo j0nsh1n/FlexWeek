@@ -179,4 +179,6 @@ class SetupState:
     # "This week: no School on Wednesday." when the open week differs from the repeats in `blocks`.
     this_week: str | None = None
     first_run: bool = True
+    # Registered in this session: the account Setup gives its default "no homework after" time.
+    new_account: bool = False
     homework: list[str] = field(default_factory=list)
