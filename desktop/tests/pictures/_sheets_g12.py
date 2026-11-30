@@ -32,6 +32,13 @@ def _homework_how_long(window: NativeWindow) -> None:
     pump(QApplication.instance(), 30)
 
 
+def _homework_edit_focused(window: NativeWindow) -> None:
+    sheets = _sheets(window)
+    window.session.assignments["essay"]["focus_minutes"] = 25
+    sheets.editHomework("essay")
+    pump(QApplication.instance(), 30)
+
+
 def _homework_how_long_phone(window: NativeWindow) -> None:
     window.setMinimumWidth(360)
     window.resize(700, 800)
@@ -70,6 +77,19 @@ SCREENS: list[Screen] = [
         ),
         sources=_SOURCES,
         main=True,
+        styles=("material",),
+    ),
+    Screen(
+        id="sheets.material_homework_sheet_focused",
+        area="sheets",
+        prepare=_homework_edit_focused,
+        checks=(
+            "The Edit homework sheet for the History essay (60 min estimated, 25 focused): under the "
+            "Estimated time field and its note, a muted line reads 'Focused 25 of 60 min' in the same "
+            "style as the note above it, with no new colour. The line does not push the quick-length "
+            "chips or Save out of the sheet."
+        ),
+        sources=_SOURCES,
         styles=("material",),
     ),
     Screen(

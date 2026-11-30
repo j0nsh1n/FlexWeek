@@ -11,8 +11,29 @@ SheetFrame {
     heading: f.heading ? f.heading : ""
     objectName: "blockSheet"
     initialFocus: titleField
+    guardDoubleClick: step < 0
     onCloseRequested: sheets.closeSheet()
     M3Palette { id: pal; theme: root.theme }
+
+    // A refused Next or Save moves the keyboard to the first bad field. The form counts the refusals, so
+    // a second refusal of the same field moves it again. The wait lets a step that was shown again appear.
+    // Only a refusal that happens while the sheet is open counts: a kept draft reopens with its old count,
+    // which is taken as the starting point once the sheet is built.
+    readonly property int refusals: f.focusSeq === undefined ? 0 : f.focusSeq
+    property int seenRefusals: -1
+    Component.onCompleted: seenRefusals = refusals
+    onRefusalsChanged: {
+        var raised = seenRefusals >= 0 && refusals > seenRefusals
+        seenRefusals = refusals
+        if (raised)
+            Qt.callLater(root.focusRefused)
+    }
+    function focusRefused() {
+        var fields = { title: titleField, days: dayChips.itemAt(0), until: untilButton, start: startField, end: endField }
+        var target = fields[f.focusField]
+        if (target && target.visible && target.enabled)
+            root.focusTarget(target).forceActiveFocus()
+    }
 
     Row {
         visible: root.step >= 0
@@ -81,6 +102,7 @@ SheetFrame {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             label: "Title"
+            problem: !!root.f.titleProblem
             wanted: root.f.title ? root.f.title : ""
             onTextEdited: (value) => root.sheets.setText("title", value)
             Keys.onReturnPressed: root.sheets.next()
@@ -114,12 +136,13 @@ SheetFrame {
         Column {
             width: parent.width
             spacing: 6
-            Text { text: "Days"; color: pal.inkMuted; font.family: M3Font.family; font.pixelSize: M3Font.px(12) }
+            Text { objectName: "blockDaysLabel"; text: "Days"; color: root.f.daysProblem ? pal.error : pal.inkMuted; font.family: M3Font.family; font.pixelSize: M3Font.px(12) }
             Flow {
                 objectName: "blockDays"
                 width: parent.width
                 spacing: 8
                 Repeater {
+                    id: dayChips
                     model: root.f.days ? root.f.days : []
                     delegate: Item {
                         id: day
@@ -138,7 +161,7 @@ SheetFrame {
                             radius: 12
                             color: modelData.on ? pal.secondaryContainer : "transparent"
                             border.width: modelData.on ? 0 : 1
-                            border.color: day.enabled ? pal.outline : pal.disabledInk
+                            border.color: !day.enabled ? pal.disabledInk : (root.f.daysProblem ? pal.error : pal.outline)
                         }
                         Text {
                             anchors.centerIn: parent
@@ -226,19 +249,22 @@ SheetFrame {
                 visible: !!root.f.repeat
                 spacing: 12
                 Text {
+                    objectName: "blockUntilLabel"
                     text: "Until"
                     anchors.verticalCenter: parent.verticalCenter
-                    color: pal.inkMuted
+                    color: root.f.untilProblem ? pal.error : pal.inkMuted
                     font.family: M3Font.family
                     font.pixelSize: M3Font.px(12)
                 }
                 Button {
+                    id: untilButton
                     objectName: "blockUntil"
                     theme: root.theme
                     density: root.density
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     kind: "tonal"
+                    problem: !!root.f.untilProblem
                     text: root.f.untilLabel ? root.f.untilLabel : "No end"
                     accessName: "Until, " + text
                     onClicked: untilPicker.show(root.f.until ? root.f.until : root.f.todayIso, root.f.todayIso)
@@ -261,38 +287,53 @@ SheetFrame {
         Row {
             width: parent.width
             spacing: 12
-            PickerField {
-                objectName: "blockStart"
+            Column {
                 width: (parent.width - 12) / 2
-                theme: root.theme
-                density: root.density
-                reduceMotion: root.reduceMotion
-                highContrast: root.highContrast
-                label: "Start"
-                options: root.f.startOptions ? root.f.startOptions : []
-                value: root.f.start
-                onPicked: (v) => root.sheets.setText("start", v)
+                spacing: 4
+                PickerField {
+                    id: startField
+                    objectName: "blockStart"
+                    width: parent.width
+                    theme: root.theme
+                    density: root.density
+                    reduceMotion: root.reduceMotion
+                    highContrast: root.highContrast
+                    label: "Start"
+                    problem: !!root.f.startProblem
+                    options: root.f.startOptions ? root.f.startOptions : []
+                    value: root.f.start
+                    onPicked: (v) => root.sheets.setText("start", v)
+                }
+                FieldNote { objectName: "blockStartProblem"; theme: root.theme; problem: true; text: root.f.startProblem ? root.f.startProblem : "" }
             }
-            PickerField {
-                objectName: "blockEnd"
+            Column {
                 width: (parent.width - 12) / 2
-                theme: root.theme
-                density: root.density
-                reduceMotion: root.reduceMotion
-                highContrast: root.highContrast
-                label: "End"
-                options: root.f.endOptions ? root.f.endOptions : []
-                value: root.f.end
-                onPicked: (v) => root.sheets.setNumber("end", v)
+                spacing: 4
+                PickerField {
+                    id: endField
+                    objectName: "blockEnd"
+                    width: parent.width
+                    theme: root.theme
+                    density: root.density
+                    reduceMotion: root.reduceMotion
+                    highContrast: root.highContrast
+                    label: "End"
+                    problem: !!root.f.endProblem
+                    options: root.f.endOptions ? root.f.endOptions : []
+                    value: root.f.end
+                    onPicked: (v) => root.sheets.setNumber("end", v)
+                }
+                FieldNote { objectName: "blockEndProblem"; theme: root.theme; problem: true; text: root.f.endProblem ? root.f.endProblem : "" }
             }
         }
         Row {
+            visible: !!root.f.durationLine
             spacing: 8
             Text { text: "Duration"; color: pal.inkMuted; font.family: M3Font.family; font.pixelSize: M3Font.px(12); anchors.verticalCenter: parent.verticalCenter }
             Text {
                 objectName: "blockDurationLine"
                 text: root.f.durationLine ? root.f.durationLine : ""
-                color: root.f.durationIsProblem ? pal.error : pal.inkSurface
+                color: pal.inkSurface
                 font.family: M3Font.family
                 font.pixelSize: M3Font.px(14)
                 font.weight: 500
@@ -301,7 +342,6 @@ SheetFrame {
                 Accessible.name: text
             }
         }
-        FieldNote { objectName: "blockTimeProblem"; theme: root.theme; problem: true; text: root.f.timeProblem ? root.f.timeProblem : "" }
         FieldNote { objectName: "blockClash"; theme: root.theme; text: root.f.clash ? root.f.clash : "" }
     }
 
@@ -406,6 +446,7 @@ SheetFrame {
             kind: "filled"
             text: root.f.primary ? root.f.primary : "Next"
             accessName: text
+            held: !!root.f.blocked
             enabled: root.f.primary === "Next" || (root.sheets && root.sheets.canSave)
             onClicked: root.sheets.next()
         }

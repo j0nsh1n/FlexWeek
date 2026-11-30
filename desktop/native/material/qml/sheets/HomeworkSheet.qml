@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import components 1.0
 
 // Add homework (What, When, How long) and Edit homework (one page).
@@ -11,8 +12,29 @@ SheetFrame {
     heading: f.heading ? f.heading : ""
     objectName: "homeworkSheet"
     initialFocus: titleField
+    guardDoubleClick: step < 0
     onCloseRequested: sheets.closeSheet()
     M3Palette { id: pal; theme: root.theme }
+
+    // A refused Next or Save moves the keyboard to the first bad field. The form counts the refusals, so
+    // a second refusal of the same field moves it again. The wait lets a step that was shown again appear.
+    // Only a refusal that happens while the sheet is open counts: a kept draft reopens with its old count,
+    // which is taken as the starting point once the sheet is built.
+    readonly property int refusals: f.focusSeq === undefined ? 0 : f.focusSeq
+    property int seenRefusals: -1
+    Component.onCompleted: seenRefusals = refusals
+    onRefusalsChanged: {
+        var raised = seenRefusals >= 0 && refusals > seenRefusals
+        seenRefusals = refusals
+        if (raised)
+            Qt.callLater(root.focusRefused)
+    }
+    function focusRefused() {
+        var fields = { title: titleField, due: dueField, when: whenDayField, estimate: estimateField }
+        var target = fields[f.focusField]
+        if (target && target.visible && target.enabled)
+            root.focusTarget(target).forceActiveFocus()
+    }
 
     Row {
         visible: root.step >= 0
@@ -81,6 +103,7 @@ SheetFrame {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             label: "Title"
+            problem: !!root.f.titleProblem
             placeholder: "e.g. History essay"
             wanted: root.f.title ? root.f.title : ""
             onTextEdited: (value) => root.sheets.setText("title", value)
@@ -108,6 +131,7 @@ SheetFrame {
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
                 label: "Due"
+                problem: !!root.f.dueProblem
                 options: root.f.dueOptions ? root.f.dueOptions : []
                 value: root.f.dueDate
                 onPicked: (v) => root.sheets.setText("dueDate", v)
@@ -167,6 +191,7 @@ SheetFrame {
                 width: parent.width
                 spacing: 12
                 PickerField {
+                    id: whenDayField
                     objectName: "homeworkWhenDay"
                     width: (parent.width - 12) / 2
                     theme: root.theme
@@ -174,6 +199,7 @@ SheetFrame {
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     label: "Day"
+                    problem: !!root.f.whenProblem
                     accessName: root.f.whenDayAccess ? root.f.whenDayAccess : ""
                     options: root.f.dayOptions ? root.f.dayOptions : []
                     value: root.f.whenDay
@@ -187,6 +213,7 @@ SheetFrame {
                     reduceMotion: root.reduceMotion
                     highContrast: root.highContrast
                     label: "Pinned time"
+                    problem: !!root.f.whenProblem
                     options: root.f.pinnedTimeOptions ? root.f.pinnedTimeOptions : []
                     value: root.f.whenTime
                     onPicked: (v) => root.sheets.setText("whenTime", v)
@@ -213,14 +240,42 @@ SheetFrame {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             label: "Estimated time"
+            problem: !!root.f.estimateProblem
             accessName: "Estimated time"
             suffix: root.f.estimateSuffix ? root.f.estimateSuffix : "min"
             wanted: root.f.estimate ? root.f.estimate : ""
             onTextEdited: (value) => root.sheets.setText("estimate", value)
         }
-        FieldNote {
-            theme: root.theme
-            text: root.f.estimateLabel ? root.f.estimateLabel : ""
+        // What the length reads as, and beside it how much has been focused, right under the box. Beside
+        // each other they keep 16 px apart; when they do not fit, the second drops under the first with 4 px.
+        GridLayout {
+            id: noteRow
+            objectName: "homeworkLengthNotes"
+            width: parent.width
+            columnSpacing: 16
+            rowSpacing: 4
+            columns: estimateNote.implicitWidth + columnSpacing + focusedNote.implicitWidth <= width ? 2 : 1
+            visible: (root.f.estimateLabel ? root.f.estimateLabel : "") !== ""
+                || (root.f.focusedLine ? root.f.focusedLine : "") !== ""
+            FieldNote {
+                id: estimateNote
+                objectName: "homeworkEstimateNote"
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: noteRow.width
+                theme: root.theme
+                text: root.f.estimateLabel ? root.f.estimateLabel : ""
+            }
+            FieldNote {
+                id: focusedNote
+                objectName: "homeworkFocusedLine"
+                // It takes the rest of the row, so the length note keeps its own width and the gap stays 16:
+                // with nothing filling, the layout spreads spare width between the columns.
+                Layout.fillWidth: true
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: noteRow.width
+                theme: root.theme
+                text: root.f.focusedLine ? root.f.focusedLine : ""
+            }
         }
         SegmentedButton {
             objectName: "homeworkQuick"
@@ -576,6 +631,7 @@ SheetFrame {
             kind: "filled"
             text: root.f.primary ? root.f.primary : "Next"
             accessName: text
+            held: !!root.f.blocked
             enabled: root.f.primary === "Next" || (root.sheets && root.sheets.canSave)
             onClicked: root.sheets.next()
         }

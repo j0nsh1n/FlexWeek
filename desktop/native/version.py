@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import flexweek_engine  # type: ignore[import-untyped]
 
+from backend import clock
+
 VERSION = "1.5.0"
 # The developer-build stamps both lines in its build.
 CHANNEL = "release"
@@ -32,3 +34,11 @@ def is_newer(candidate: str, current: str = VERSION) -> bool:
     """Whether candidate is a release later than current. False if either is unreadable,
     so a tag this build cannot parse never triggers an update."""
     return flexweek_engine.update_is_newer(candidate, current)
+
+
+def window_title() -> str:
+    """What the window bar says: the name and a version short enough to read there."""
+    # The engine works out the offset from UTC from the two reads of the same clock.
+    return flexweek_engine.views_window_title(
+        VERSION, int(clock.seconds()), clock.now().isoformat(timespec="seconds")
+    )

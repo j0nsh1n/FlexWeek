@@ -12,6 +12,7 @@ pub mod look_file;
 pub mod manage_info_alarms;
 pub mod month;
 pub mod settings_prefs;
+pub mod setup_defaults;
 pub mod sheet_block;
 pub mod sheet_homework;
 pub mod sheet_preview;

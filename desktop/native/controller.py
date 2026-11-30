@@ -1037,6 +1037,9 @@ class NativeSession(QObject):
             self._drop_other_setup(data["id"])
             self._went_idle()
             self.account = {"id": data["id"], "username": data["username"]}
+            # Signing in is not registering: a registration this session must not give another account
+            # its new-account defaults.
+            self.new_account = False
             if event["how"] == "resume":
                 self.keep_signed_in = True
             else:
@@ -1550,6 +1553,14 @@ class NativeSession(QObject):
             self.preferences = json.loads(merged)
         self.flush_setup()
 
+    def keep_new_account_defaults(self, new_account: bool) -> None:
+        """Queue what a new account's Setup starts with (the engine decides what that is)."""
+        self.keep_setup(
+            json.loads(
+                flexweek_engine.setup_new_account_updates_json(json.dumps(self.preferences), new_account)
+            )
+        )
+
     def flush_setup(self) -> None:
         """Write what setup kept. Preferences go first: the week's save can start a plan. While a
         request is out, this waits, and the next idle turn sends whatever is still kept."""
@@ -1561,11 +1572,18 @@ class NativeSession(QObject):
             )
         )
         if step["step"] == "preferences":
-            self.save_preferences(step["updates"])
+            sent = json.dumps(step["updates"])
+            self.save_preferences(step["updates"], lambda kept: self._retry_new_account_cutoff(sent, kept))
         elif step["step"] == "windows":
             self.save_availability(step["protected"], step["day_cutoff"], step["work_windows"])
         elif step["step"] == "week":
             self.save()
+
+    def _retry_new_account_cutoff(self, sent: str, kept: bool) -> None:
+        # Rust holds a failed 10 PM until Setup finishes; it only answers true when Setup already has,
+        # and the busy flag has dropped by then, so nothing else would send it.
+        if self._setup.retry_new_account_cutoff(sent, kept):
+            QTimer.singleShot(0, self, self.flush_setup)
 
     def set_setup_blocks(self, blocks: list[dict], edited: str = "keep") -> None:
         """School and activities as Setup now has them, from this week on, as one Undo step for this
@@ -2111,6 +2129,7 @@ class NativeSession(QObject):
         only: set[str] | None = None,
         join: bool = False,
         earliest_first: bool = False,
+        with_rest: bool = False,
         _prepared_weeks: dict[str, dict] | None = None,
         _overdue: set[str] | None = None,
         _new_left: set[str] | None = None,
@@ -2119,9 +2138,10 @@ class NativeSession(QObject):
         """Plan my homework. Homework that already has a time keeps it, except a session of this week whose
         time has passed unfinished.
 
-        `everything` is Replan all my homework. `only` finds new times for named work. Nothing is
-        placed before now. `earliest_first` (Place now) puts each named block at the first gap that
-        fits all of it, instead of the planner's usual order, and says where it went in `placed_where`.
+        `everything` is Replan all my homework. `only` finds new times for named work, and `with_rest`
+        plans the rest of the week after it as Plan does. Nothing is placed before now.
+        `earliest_first` (Place now) puts each named block at the first gap that fits all of it, instead
+        of the planner's usual order, and says where it went in `placed_where`.
         """
         clock = datetime.fromtimestamp(self.now_ms() / 1000)
         prepared = json.loads(
@@ -2142,6 +2162,7 @@ class NativeSession(QObject):
                         "everything": everything,
                         "only": None if only is None else list(only),
                         "earliest_first": earliest_first,
+                        "with_rest": with_rest,
                         "prepared_weeks": _prepared_weeks,
                         "overdue": None if _overdue is None else list(_overdue),
                     }
@@ -2168,6 +2189,8 @@ class NativeSession(QObject):
                 self._say(prepared["progress"])
 
                 def fail(error: ApiError) -> None:
+                    if self._alive(ticket):
+                        self._roll_back_plan(_new_left, _dirty_before)
                     self._fail(ticket, error)
 
                 def fetch_next() -> None:
@@ -2180,7 +2203,11 @@ class NativeSession(QObject):
                                 only=only,
                                 join=join,
                                 earliest_first=earliest_first,
+                                with_rest=with_rest,
                                 _prepared_weeks=fetched,
+                                _overdue=_overdue,
+                                _new_left=_new_left,
+                                _dirty_before=_dirty_before,
                             )
                         return
                     week_start = earlier.pop(0)
@@ -2292,17 +2319,7 @@ class NativeSession(QObject):
 
         def err(error: ApiError) -> None:
             if self._alive(ticket):
-                rolled = json.loads(
-                    self._flow.solve_err_rollback(
-                        json.dumps({"blocks": self.blocks, "dirty_before": _dirty_before}),
-                        _new_left,
-                    )
-                )
-                if rolled["rollback"]:
-                    self._draft_command(
-                        "apply_plan", blocks=rolled["blocks"], dirty=rolled["dirty"]
-                    )
-                    self.week_changed.emit()
+                self._roll_back_plan(_new_left, _dirty_before)
             self._fail(ticket, error)
 
         self.client.request(
@@ -2312,6 +2329,18 @@ class NativeSession(QObject):
             ok,
             err,
         )
+
+    def _roll_back_plan(self, new_left: set[str] | None, dirty_before: bool | None) -> None:
+        """Takes back the sessions a plan added when it did not finish."""
+        rolled = json.loads(
+            self._flow.solve_err_rollback(
+                json.dumps({"blocks": self.blocks, "dirty_before": dirty_before}),
+                new_left,
+            )
+        )
+        if rolled["rollback"]:
+            self._draft_command("apply_plan", blocks=rolled["blocks"], dirty=rolled["dirty"])
+            self.week_changed.emit()
 
     def _place_now_sentence(self, block: dict) -> str:
         """Where Place now put one block, or that it found no room this week."""
@@ -3004,13 +3033,32 @@ class NativeSession(QObject):
             )
         )
 
-    def plan_left(self, assignment_ids: list[str]) -> None:
+    def before_planning(self, items: list[dict]) -> dict:
+        """Whether Plan asks about the unfinished `items` first, and with what words. Once a week."""
+        return json.loads(
+            flexweek_engine.session_before_planning(
+                json.dumps(items), self.week_start, self.plan_asked_week, json.dumps(self.preferences)
+            )
+        )
+
+    def plan_left(
+        self, assignment_ids: list[str], *, everything: bool = False, with_rest: bool = False
+    ) -> None:
         """"Plan into this week": each one gets a session in this week for the time it has left, and Plan
-        finds those times as it does any homework's. The time left in the earlier week stays where it was."""
-        if flexweek_engine.session_plan_left_skipped(
-            self.busy, self.conflict, self.pending_save is not None
-        ):
+        finds those times as it does any homework's. With `with_rest` the rest of the week is planned as
+        Plan does. The time left in the earlier week stays where it was."""
+        gate = json.loads(
+            flexweek_engine.session_plan_left_gate(
+                self.busy, self.planning, self.conflict, self.pending_save is not None
+            )
+        )
+        if gate["kind"] == "say":
+            self._say(gate["say"])
             return
+        if gate["kind"] == "skip":
+            return
+        # Asked only once this answer runs, so a Plan that was turned away still asks next time.
+        self.plan_asked_week = self.week_start
         ids = list(assignment_ids)
         plan = json.loads(
             flexweek_engine.session_plan_unfinished(
@@ -3023,19 +3071,23 @@ class NativeSession(QObject):
                         "assignment_ids": ids,
                         "now": self._clock_now(),
                         "new_ids": [str(uuid4()) for _ in ids],
+                        "with_rest": with_rest,
                     }
                 )
             )
         )
         if "say" in plan:
             self._say(plan["say"])
-            return
+            if not plan["go_on"]:
+                return
         dirty_before = self.dirty
         made = set(plan["made"])
         if made:
             self._touch("planning unfinished homework", blocks=plan["blocks"])
         self.solve(
+            everything=everything,
             only=set(plan["targets"]),
+            with_rest=with_rest,
             _overdue=set(plan["overdue_targets"]),
             _new_left=made,
             _dirty_before=dirty_before,
@@ -3615,6 +3667,11 @@ class NativeSession(QObject):
         when it ends. A homework is credited whichever week is open; a block, only from its own week."""
         return elapsed_minutes(self.focus, self.week_start, self.preferences, self.now_ms())
 
+    def focus_done_min(self) -> int:
+        """The minutes the End question names: the running work phase's, or the one a Break follows."""
+        decision = end_early_decision(self.focus, self.week_start, self.preferences, self.now_ms())
+        return int(decision["done"])
+
     def tick_focus(self) -> None:
         step = tick_step(
             self.focus, credits_waiting=bool(self._credits_waiting), busy=self.busy, now_ms=self.now_ms()
@@ -3656,6 +3713,8 @@ class NativeSession(QObject):
             self.focus_changed.emit()
             if not plan["alert_first"]:
                 self.alerts.emit([plan["alert"]])
+            if "say" in plan:
+                self._say(plan["say"])
         finally:
             self._focus_busy = False
 
@@ -3678,6 +3737,9 @@ class NativeSession(QObject):
         waiting, self._credits_waiting = self._credits_waiting, []
         for credit in waiting:
             self._credit_session(*credit)
+        # An ended homework session's screen totals the focused minutes: it reads them again now they are in.
+        if waiting:
+            self.focus_changed.emit()
 
     def _credit_session(self, state: dict, work_min: int, finished: bool = True) -> None:
         plan = credit_plan(

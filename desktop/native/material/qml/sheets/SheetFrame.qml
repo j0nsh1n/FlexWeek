@@ -25,6 +25,16 @@ FocusScope {
     property int desktopMaxWidth: 560
     // Opt-in centered floating pop-up at narrow/phone widths too (used by UpdateSheet).
     property bool alwaysCentered: false
+    // An Edit sheet opens on the first click of a double-click on its block, so the second click lands on
+    // the scrim: it must not count as a tap outside while it can still be that click.
+    property bool guardDoubleClick: false
+    // Runs for one double-click interval from when the sheet is shown; a timer, not the wall clock, which QML
+    // never reads itself (backend/tests/test_one_wall_clock.py).
+    Timer {
+        id: justShown
+        running: true
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
     readonly property bool bottomSheet: phone && !alwaysCentered
     readonly property int margin: 24
     readonly property real cardWidth: bottomSheet ? width : Math.min(desktopMaxWidth, Math.max(0, width - 32))
@@ -89,12 +99,15 @@ FocusScope {
             // A picker's list is a non-modal popup, so a tap on it also reaches the scrim. A row can hang
             // outside the card, so it is the press that says whether the tap began on an open list.
             property bool onPopup: false
+            property bool secondClick: false
             onPressedChanged: {
-                if (pressed)
+                if (pressed) {
                     onPopup = root.popupHolds(point.scenePressPosition)
+                    secondClick = root.guardDoubleClick && justShown.running
+                }
             }
             onTapped: (eventPoint) => {
-                if (onPopup)
+                if (onPopup || secondClick)
                     return
                 var p = scrim.mapToItem(card, eventPoint.position.x, eventPoint.position.y)
                 if (p.x < 0 || p.x >= card.width || p.y < 0 || p.y >= card.height)

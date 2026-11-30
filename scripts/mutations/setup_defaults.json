@@ -1,0 +1,44 @@
+[
+ {
+  "file": "engine/app/src/views/setup_defaults.rs",
+  "name": "a new account gets no default cutoff, an existing one does",
+  "old": "    if new_account && saved_cutoff(prefs).is_none() {\n",
+  "new": "    if !new_account && saved_cutoff(prefs).is_none() {\n",
+  "test": "cargo:flexweek-app:views_setup_defaults:a_fresh_anytime_account_gets_ten_pm"
+ },
+ {
+  "file": "engine/app/src/views/setup_defaults.rs",
+  "name": "the saved default cutoff counts as a custom choice",
+  "old": "!text.is_empty() && text != NEW_ACCOUNT_CUTOFF",
+  "new": "!text.is_empty() && text == NEW_ACCOUNT_CUTOFF",
+  "test": "cargo:flexweek-app:views_setup_defaults:the_saved_default_cutoff_is_not_a_custom_choice"
+ },
+ {
+  "file": "engine/app/src/session/preferences.rs",
+  "name": "a failed new-account cutoff is not queued again",
+  "old": "if kept || !was_default ||",
+  "new": "if kept || was_default ||",
+  "test": "cargo:flexweek-app:session_preferences:a_failed_new_account_cutoff_waits_until_setup_finishes"
+ },
+ {
+  "file": "engine/app/src/session/preferences.rs",
+  "name": "a failed default replaces the cutoff the student answered since",
+  "old": "|| self.prefs.contains_key(\"day_cutoff\") {",
+  "new": "{",
+  "test": "cargo:flexweek-app:session_preferences:a_failed_default_never_replaces_a_cutoff_the_student_answered_since"
+ },
+ {
+  "file": "engine/app/src/session/preferences.rs",
+  "name": "a default that was saved is queued again",
+  "old": "if kept || !was_default ||",
+  "new": "if !was_default ||",
+  "test": "cargo:flexweek-app:session_preferences:a_default_that_was_saved_is_not_queued_again"
+ },
+ {
+  "file": "engine/app/src/session/preferences.rs",
+  "name": "a failed new-account cutoff is queued before Setup finishes",
+  "old": "        if !self.setup_finished {\n            self.cutoff_held = true;\n            return false;\n        }\n",
+  "new": "",
+  "test": "cargo:flexweek-app:session_preferences:a_failed_new_account_cutoff_waits_until_setup_finishes"
+ }
+]

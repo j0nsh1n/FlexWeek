@@ -22,7 +22,7 @@ use flexweek_engine::time::{SLOT_MIN, hhmm_to_minutes};
 use flexweek_engine::{EngineError, EngineResult};
 use serde_json::{Map, Value, json};
 
-use crate::session::sheet_check::homework_sheet_problem;
+use crate::session::sheet_check::{homework_sheet_problem, homework_title_problem};
 use crate::session::views::today_column;
 use crate::views::hours::drag_step;
 use crate::views::sheet_rules::{
@@ -33,7 +33,7 @@ use crate::views::sheet_rules::{
 
 pub const STEPS: [&str; 3] = ["What", "When", "How long"];
 pub const PROMPTS: [&str; 3] = ["What is it?", "When is it due?", "How long will it take?"];
-pub const TITLE_PROBLEM: &str = "Give the homework a title.";
+pub const TITLE_PROBLEM: &str = "Give it a title.";
 pub const TYPES: [(i64, &str); 4] = [
     (1, "Test prep"),
     (2, "Quiz prep"),
@@ -145,6 +145,9 @@ pub struct HomeworkDraft {
     estimate_problem: String,
     error: String,
     details_error: String,
+    refusal_field: String,
+    refusal_note: String,
+    refusal_seq: i64,
     opened_as: Picture,
     days_week: String,
     moved_from: String,
@@ -410,6 +413,9 @@ impl HomeworkDraft {
             estimate_problem: String::new(),
             error: String::new(),
             details_error: String::new(),
+            refusal_field: String::new(),
+            refusal_note: String::new(),
+            refusal_seq: 0,
             opened_as: Picture::blank(),
             days_week: env.week_start.unwrap_or_default().to_string(),
             moved_from: String::new(),
@@ -876,17 +882,20 @@ impl HomeworkDraft {
         };
         if step == 0 && self.title.trim().is_empty() {
             self.title_problem = TITLE_PROBLEM.to_string();
+            self.refuse();
             return Ok(false);
         }
         if step == 1 {
             if self.due_passed() {
                 self.due_problem = DUE_PASSED.to_string();
+                self.refuse();
                 return Ok(false);
             }
             if let Some(fixed) = self.fixed_at().filter(|_| self.when_changed()) {
                 let problem = self.fixed_problem(env, &fixed, &self.chosen_due())?;
                 if !problem.is_empty() {
                     self.when_problem = problem;
+                    self.refuse();
                     return Ok(false);
                 }
             }
@@ -900,15 +909,17 @@ impl HomeworkDraft {
     /// The homework as typed, or None with the reason put on the field it belongs to. The step with
     /// the problem is the one the sheet goes back to.
     pub fn candidate(&mut self, env: &Env) -> EngineResult<Option<Value>> {
-        let problem = self.length_problem();
-        if !problem.is_empty() {
-            self.estimate_problem = problem.to_string();
-            self.show_step(2);
+        // The checks follow the order the fields are drawn, so the first bad field is the one named.
+        if let Some(words) = homework_title_problem(self.title.trim()) {
+            self.title_problem = words.to_string();
+            self.show_step(0);
+            self.refuse();
             return Ok(None);
         }
         if self.due_passed() {
             self.due_problem = DUE_PASSED.to_string();
             self.show_step(1);
+            self.refuse();
             return Ok(None);
         }
         let fixed = self.fixed_at();
@@ -917,8 +928,16 @@ impl HomeworkDraft {
             if !problem.is_empty() {
                 self.when_problem = problem;
                 self.show_step(1);
+                self.refuse();
                 return Ok(None);
             }
+        }
+        let problem = self.length_problem();
+        if !problem.is_empty() {
+            self.estimate_problem = problem.to_string();
+            self.show_step(2);
+            self.refuse();
+            return Ok(None);
         }
         let mut made = self.original.clone();
         let mut completed_at = match self.original.get("completed_at") {
@@ -962,16 +981,44 @@ impl HomeworkDraft {
             made.insert("fixed_at".into(), pinned);
         }
         let made = Value::Object(made);
-        if let Some((field, message)) = homework_sheet_problem(&made) {
-            if field == "title" {
-                self.title_problem = message;
-                self.show_step(0);
-            } else {
-                self.error = message;
-            }
+        if let Some((_, message)) = homework_sheet_problem(&made) {
+            self.error = message;
+            self.refuse();
             return Ok(None);
         }
         Ok(Some(made))
+    }
+
+    fn on_step(&self, index: i64) -> bool {
+        self.step.is_none_or(|step| step == index)
+    }
+
+    /// The problems on screen for the current step, as (field, words), in the order the fields are drawn.
+    /// The field is empty for a problem that belongs to no single field.
+    fn shown_problems(&self) -> Vec<(&'static str, String)> {
+        let mut found = Vec::new();
+        if self.on_step(0) {
+            found.push(("title", self.title_problem.clone()));
+        }
+        if self.on_step(1) {
+            found.push(("due", self.due_problem.clone()));
+            found.push(("when", self.when_problem.clone()));
+        }
+        if self.on_step(2) {
+            found.push(("estimate", self.estimate_problem.clone()));
+        }
+        found.push(("", self.error.clone()));
+        found.retain(|(_, words)| !words.is_empty());
+        found
+    }
+
+    /// A refused Next or Save: the first bad field gets the keyboard and its words are said aloud.
+    fn refuse(&mut self) {
+        if let Some((field, words)) = self.shown_problems().into_iter().next() {
+            self.refusal_field = field.to_string();
+            self.refusal_note = words;
+            self.refusal_seq += 1;
+        }
     }
 
     fn show_step(&mut self, index: i64) {
@@ -1307,6 +1354,13 @@ impl HomeworkDraft {
             }),
         );
         put("estimateSuffix", json!("min"));
+        put(
+            "focusedLine",
+            json!(super::week::focused_line(&json!({
+                "focus_minutes": self.original.get("focus_minutes").cloned().unwrap_or(Value::Null),
+                "estimate_min": estimate,
+            }))),
+        );
         put("quickLengths", Value::Array(lengths));
         put("estimateProblem", json!(self.estimate_problem));
         put("spreadShown", json!(self.spread_shown()));
@@ -1336,6 +1390,10 @@ impl HomeworkDraft {
         put("linkUrl", json!(self.link_url));
         put("checkText", json!(self.check_text));
         put("error", json!(self.error));
+        put("blocked", json!(!self.shown_problems().is_empty()));
+        put("focusField", json!(self.refusal_field));
+        put("focusNote", json!(self.refusal_note));
+        put("focusSeq", json!(self.refusal_seq));
         put("canBack", json!(step.is_some_and(|found| found != 0)));
         put(
             "primary",

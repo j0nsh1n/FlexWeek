@@ -18,7 +18,7 @@ pub const BLOCK_SPOTIFY_PROBLEM: &str = "That's not a Spotify share link. Paste 
 pub const BLOCK_REFUSED: &str =
     "FlexWeek can't keep this block as it is. Check its title, days and times.";
 
-pub const HOMEWORK_TITLE_EMPTY: &str = "Give the homework a title.";
+pub const HOMEWORK_TITLE_EMPTY: &str = "Give it a title.";
 pub const HOMEWORK_TITLE_LONG: &str = "Keep the homework title under 80 characters.";
 pub const HOMEWORK_ESTIMATE_PROBLEM: &str = "That time isn't a multiple of 15 minutes.";
 pub const HOMEWORK_LINK_URL_PROBLEM: &str = "A link needs an http:// or https:// address.";
@@ -151,18 +151,21 @@ fn classify_homework_problem(map: &Map<String, Value>) -> (String, String) {
 
 fn title_problem(map: &Map<String, Value>) -> Option<&'static str> {
     match map.get("title") {
-        Some(Value::String(text)) => {
-            let count = text.chars().count();
-            if count > 80 {
-                // Schema max_length runs before the blank-title validator, so >80 spaces is too long.
-                Some(HOMEWORK_TITLE_LONG)
-            } else if count < 1 || python_strip(text).is_empty() {
-                Some(HOMEWORK_TITLE_EMPTY)
-            } else {
-                None
-            }
-        }
+        Some(Value::String(text)) => homework_title_problem(text),
         _ => Some(HOMEWORK_TITLE_EMPTY),
+    }
+}
+
+/// The words for a homework title the sheet cannot save, or None when it can.
+pub fn homework_title_problem(text: &str) -> Option<&'static str> {
+    let count = text.chars().count();
+    if count > 80 {
+        // Schema max_length runs before the blank-title validator, so >80 spaces is too long.
+        Some(HOMEWORK_TITLE_LONG)
+    } else if count < 1 || python_strip(text).is_empty() {
+        Some(HOMEWORK_TITLE_EMPTY)
+    } else {
+        None
     }
 }
 

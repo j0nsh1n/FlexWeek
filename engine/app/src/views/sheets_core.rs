@@ -26,6 +26,9 @@ pub const UNDO_ALSO: &str = "Undo also takes back anything changed after it.";
 pub const MAX_NAMED_WEEKS: usize = 3;
 pub const SAVED_ALARM: &str = "Saved the alarm.";
 pub const DELETED_ALARM: &str = "Deleted the alarm.";
+pub const SAVE_FAILED: &str = "Couldn't save. Your changes are still here.";
+pub const UNEXPECTED_PROBLEM: &str = "FlexWeek hit a problem and didn't finish that. Try again, and if it \
+     keeps happening, use Report a problem in Settings > Computer.";
 pub const UNPINNED: &str = "FlexWeek can move it again.";
 const FLEX_CATEGORIES: [&str; 2] = ["assignments", "study"];
 const USUAL_START: &str = "16:00";
@@ -49,6 +52,8 @@ pub fn words() -> Value {
         "max_named_weeks": MAX_NAMED_WEEKS,
         "saved_alarm": SAVED_ALARM,
         "deleted_alarm": DELETED_ALARM,
+        "save_failed": SAVE_FAILED,
+        "unexpected_problem": UNEXPECTED_PROBLEM,
         "discard": discard_prompt(),
     })
 }
@@ -286,6 +291,7 @@ pub fn plan(op: &str, facts: &Value) -> EngineResult<Value> {
         "refresh" => refresh(facts),
         "form_source" => form_source(facts),
         "note_edge" => note_edge(facts),
+        "refusal_edge" => refusal_edge(facts),
         "drag_range" => drag_range(facts),
         "more_source" => more_source(facts),
         other => Err(EngineError::value(format!("unknown sheet plan: {other}"))),
@@ -1439,6 +1445,24 @@ pub fn note_edge(facts: &Value) -> EngineResult<Value> {
         list.push(bridge_with("_announce", vec![json!(note)]));
     }
     list.push(set("_noted", json!(note)));
+    steps(list)
+}
+
+/// A refused Next or Save is said aloud once, when the sheet's refusal count goes up. A sheet that opens
+/// with a count already on it, or that closes, says nothing.
+pub fn refusal_edge(facts: &Value) -> EngineResult<Value> {
+    let seq = get(facts, "seq")?;
+    let note = or_default(Some(get(facts, "note")?), "");
+    let seen = get(facts, "seen")?;
+    let mut list = Vec::new();
+    let raised = match (seq.as_i64(), seen.as_i64()) {
+        (Some(now), Some(before)) => now != before,
+        _ => false,
+    };
+    if raised && !note.is_empty() {
+        list.push(bridge_with("_announce", vec![json!(note)]));
+    }
+    list.push(set("_refused_seen", seq.clone()));
     steps(list)
 }
 

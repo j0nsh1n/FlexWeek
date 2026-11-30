@@ -57,6 +57,17 @@ def _drawer_with_homework_waiting(window: NativeWindow) -> None:
     pump(QApplication.instance(), 30)
 
 
+def _drawer_card_focused(window: NativeWindow) -> None:
+    material(window)
+    seed_school_and_essay(window)
+    add_homework(window, "poster", "Science poster", f"{_day(window, 6)}T21:00", 60)
+    window.session.save()
+    settle(window)
+    window.session.assignments["poster"]["focus_minutes"] = 25
+    window.session.week_changed.emit()
+    pump(QApplication.instance(), 30)
+
+
 def _drawer_all_planned(window: NativeWindow) -> None:
     material(window)
     seed_school_and_essay(window)
@@ -103,6 +114,19 @@ SCREENS: list[Screen] = [
             "homework's status chip carries an icon (check, schedule or warning) and a word on a tint "
             "of its status colour, as a pill (radius = height / 2). The word is the status ink on the "
             "tint and reaches 4.5:1. A plain chip stays neutral with no icon."
+        ),
+        sources=_SOURCES,
+        styles=("material",),
+    ),
+    Screen(
+        id="week.material_homework_card_focused",
+        area="week",
+        prepare=_drawer_card_focused,
+        checks=(
+            "The homework drawer with a 'Science poster' card that has 25 focused minutes of its 60: "
+            "a muted line 'Focused 25 of 60 min' sits in the card under its other lines, in the same "
+            "size and colour as them, with no new colour. Cards of homework with no focused minutes "
+            "show no such line."
         ),
         sources=_SOURCES,
         styles=("material",),

@@ -351,6 +351,7 @@ impl WeekViewHandle {
         minute: i64,
         steady_ms: i64,
         fresh_s: f64,
+        focused_json: &str,
     ) -> PyResult<()> {
         guard(|| {
             let mut occurrences = Vec::new();
@@ -370,6 +371,7 @@ impl WeekViewHandle {
             let needed = parse_array(needed_json, "needed")?;
             let uncovered_items = read_uncovered(uncovered)?;
             let unfinished = parse_array(unfinished_json, "unfinished")?;
+            let focused = parse_object_or_null(focused_json, "focused")?;
             self.locked()?
                 .finish_reload(ReloadInput {
                     mode,
@@ -384,6 +386,7 @@ impl WeekViewHandle {
                     clock_minute: hour * 60 + minute,
                     steady_ms,
                     fresh_s,
+                    focused: &focused,
                 })
                 .map_err(raise)
         })

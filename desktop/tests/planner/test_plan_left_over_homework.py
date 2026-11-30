@@ -219,7 +219,7 @@ def test_plan_overdue_moves_a_future_session(qapp, window) -> None:
     session = window.session
     session.save_preferences({"work_windows": [{"days": [SATURDAY], "start": "10:00", "end": "16:00"}]})
     settled(qapp, window)
-    put_block(session, session_id, SATURDAY, 14 * 60, 15 * 60)
+    put_block(session, session_id, SATURDAY, 14 * 60, 15 * 60, pinned=False)
     session.add_block(
         {
             "id": "class",
@@ -298,3 +298,42 @@ def test_a_failed_overdue_plan_request_does_not_leave_a_new_block(qapp, window, 
     settled(qapp, window)
     assert session.blocks == before
     assert session.message == "The planner is unavailable."
+
+
+def test_a_failed_earlier_week_read_takes_back_the_sessions_plan_into_this_week_added(
+    qapp, window, monkeypatch
+) -> None:
+    overdue_this_week(qapp, window)
+    session = window.session
+    earlier = (date.fromisoformat(session.week_start) - timedelta(days=7)).isoformat()
+    session.saved_weeks = [earlier, session.week_start]
+    before = [item.copy() for item in session.blocks]
+    dirty_before = session.dirty
+    request = session.client.request
+
+    def fail_read(method, path, payload, ok, err):
+        if path.startswith("/api/week?week_start="):
+            err(ApiError(503, "The week could not be read."))
+        else:
+            request(method, path, payload, ok, err)
+
+    monkeypatch.setattr(session.client, "request", fail_read)
+    session.plan_left(["bio"], with_rest=True)
+    settled(qapp, window)
+    assert session.blocks == before
+    assert session.dirty == dirty_before
+    assert session.message == "The week could not be read."
+
+
+def test_plan_does_not_move_a_future_session_the_student_pinned(qapp, window) -> None:
+    session_id = overdue_this_week(qapp, window)
+    session = window.session
+    session.save_preferences({"work_windows": [{"days": [SATURDAY], "start": "10:00", "end": "16:00"}]})
+    settled(qapp, window)
+    put_block(session, session_id, SATURDAY, 14 * 60, 15 * 60, pinned=True)
+    session.save()
+    settled(qapp, window)
+    session.plan_left(["bio"], with_rest=True)
+    settled(qapp, window)
+    kept = next(item for item in session.blocks if item["id"] == session_id)
+    assert (kept["days"], kept["start"], kept["pinned"]) == ([SATURDAY], "14:00", True)
