@@ -251,7 +251,13 @@ def test_the_pause_button_is_no_wider_than_its_widest_label_needs(
         pause = qml(root, "focusPause")
         focus.togglePause()
         pump(qapp)
-        # Resume is the longer label; the button's own width is label + icon + its padding, so a wider
-        # button means the screen pads more than the button does.
+        # Resume is the longer label, so the button needs exactly that label, the icon and its own padding.
         assert str(pause.property("text")) == "Resume"
-        assert float(pause.property("width")) == float(pause.property("implicitWidth"))
+        label = qml(pause, "label")
+        need = (
+            float(label.property("implicitWidth"))
+            + float(pause.property("iconSize"))
+            + 8
+            + 2 * float(pause.property("padH"))
+        )
+        assert abs(float(pause.property("width")) - need) < 1

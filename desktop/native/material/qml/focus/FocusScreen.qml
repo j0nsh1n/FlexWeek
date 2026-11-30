@@ -283,7 +283,8 @@ FocusScope {
                 kind: "filled"
                 icon: root.focusBridge && root.focusBridge.running ? "pause" : "play_arrow"
                 text: root.focusBridge ? root.focusBridge.pauseText : "Pause"
-                Layout.preferredWidth: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + pause.padH * 2
+                // Button sets its width from implicitWidth, so the widest label goes there, not in Layout.
+                implicitWidth: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + pause.padH * 2
                 onClicked: root.focusBridge.togglePause()
             }
 
