@@ -48,7 +48,7 @@ def _is_control_or_text(item: QObject) -> bool:
     return _is_control(item) or item.property("text") is not None
 
 
-def _nothing_under_the_strip(window: NativeWindow) -> None:
+def _nothing_under_the_strip(window: NativeWindow, scroller_name: str | None = None) -> None:
     root = root_of(window)
     assert root.property("slimBar") is True
     buttons, strip = qml(window, "materialWindowButtons"), qml(window, "materialDragArea")
@@ -62,10 +62,10 @@ def _nothing_under_the_strip(window: NativeWindow) -> None:
             assert not _shares_area(_rect(visual), _rect(buttons)), str(visual.objectName())
         if _is_control(visual):
             assert not _shares_area(_rect(visual), _rect(strip)), str(visual.objectName())
-    for name in ("authScroller", "recoveryScroller"):
-        for scroller in _everything_under(layer):
-            if scroller.objectName() == name and scroller.isVisible():
-                assert _rect(scroller).top() >= _rect(strip).bottom(), f"{name} scrolls under the strip"
+    if scroller_name is not None:
+        found = [item for item in _everything_under(layer) if item.objectName() == scroller_name]
+        assert found and found[0].isVisible(), f"{scroller_name} is not on the page"
+        assert _rect(found[0]).top() >= _rect(strip).bottom(), f"{scroller_name} scrolls under the strip"
 
 
 def _everything_under(item: QObject) -> list[QObject]:
@@ -83,13 +83,13 @@ def test_sign_in_setup_and_recovery_pages_keep_clear_of_the_window_buttons(
     window = material_launches.launch()
     window.resize(width, 800)
     pump(qapp, 40)
-    _nothing_under_the_strip(window)
+    _nothing_under_the_strip(window, "authScroller")
 
     bridge = account(window)
     create(qapp, window, f"bar_student_{width}")
     pump(qapp, 40)
     assert bridge.phase == "recovery"
-    _nothing_under_the_strip(window)
+    _nothing_under_the_strip(window, "recoveryScroller")
 
     through_recovery(qapp, window)
     pump(qapp, 40)
