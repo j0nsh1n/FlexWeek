@@ -128,7 +128,8 @@ def _overlapping_row_click(
             continue
         row_top = index * ROW
         row_bottom = row_top + ROW
-        if row_bottom <= view_top + 4 or row_top >= view_bottom - 4:
+        # Only a row wholly in view: a sliver at the list's edge is too easy to miss.
+        if row_top < view_top or row_bottom > view_bottom:
             continue
         row_rect = _row_scene_rect(picker, index)
         for target in underneath:
@@ -147,7 +148,26 @@ def _open_field_list(qapp: QApplication, shell: NativeWindow, field_name: str) -
     pump(qapp)
     QTest.keyClick(quick_of(shell), Qt.Key.Key_Space)
     pump(qapp, 10)
-    return _open_picker(shell)
+    picker = _open_picker(shell)
+    _wait_until_settled(qapp, picker)
+    return picker
+
+
+def _wait_until_settled(qapp: QApplication, picker: QObject) -> None:
+    """The list places itself on the chosen row twice while it opens: once before it knows its height
+    (which can leave it scrolled past its end) and again once it is open. Rows are measured only once it sits
+    where that second placement puts it (PickerField.centreChosen)."""
+    seen: list[float] = []
+
+    def placed() -> bool:
+        height = float(picker.property("height"))
+        end = max(0.0, float(picker.property("contentHeight")) - height)
+        wanted = int(picker.property("currentIndex")) * ROW - (height - ROW) / 2
+        offset = float(picker.property("contentY"))
+        seen.append(offset)
+        return height > 0 and abs(offset - max(0.0, min(end, wanted))) < 0.5
+
+    wait_until(qapp, placed, what=lambda: f"the open list never sat on its chosen row: contentY {seen[-3:]}")
 
 
 def test_picking_start_time_over_back_does_not_step_wizard_back(
