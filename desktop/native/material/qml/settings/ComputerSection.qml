@@ -31,6 +31,13 @@ SectionPage {
             isOn: !!page.st.letters
             onFlipped: (value) => page.panel.setLetterKeys(value)
         }
+        ToggleRow {
+            key: "systemBar"
+            title: "Use the system window bar"
+            subtitle: "Show the title bar your computer draws. Takes effect the next time FlexWeek starts."
+            isOn: !!page.st.systemBar
+            onFlipped: (value) => page.panel.setSystemBar(value)
+        }
     }
     Group {
         GroupHeader { title: "Account & updates"; icon: "verified_user" }

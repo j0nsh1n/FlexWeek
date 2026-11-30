@@ -17,7 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtGui import QWindow
 
 from desktop.native import fields
 from desktop.native.fields import week_start_day, week_start_notice
@@ -52,6 +53,7 @@ from desktop.native.material.theme import (
     read_letter_keys,
     read_look_tier,
     read_material_choice,
+    read_own_bar,
     read_saved_material,
     read_settings_nav_width,
     read_shortcuts,
@@ -103,6 +105,8 @@ class _Window(Protocol):
 
     def _look_path(self) -> Path: ...
 
+    def close(self) -> bool: ...
+
 
 class MaterialBridge(QObject):
     """Navigation, the theme object, and the few actions the shell can take."""
@@ -119,6 +123,8 @@ class MaterialBridge(QObject):
         self._week_follow = None
         self._window = cast(_Window, window)
         self._screen = "week"
+        # Read once: the frame is chosen when the window is built, so a Settings change waits for a restart.
+        self._own_bar = read_own_bar(self._stored_look())
         self._opened_for: str | None = None
         self._snack = ""
         self._snack_action = "UNDO"
@@ -498,6 +504,51 @@ class MaterialBridge(QObject):
             )
             store_material(path, material)
         self.changed.emit()
+
+    @Property(bool, constant=True)
+    def ownBar(self) -> bool:  # noqa: N802 - the name QML reads
+        """True when FlexWeek draws its own window bar (buttons, drag area, resize edges)."""
+        return self._own_bar
+
+    def _face(self) -> QWindow | None:
+        return getattr(self._window, "_material_page", None)
+
+    @Slot()
+    def moveWindow(self) -> None:  # noqa: N802 - the name QML calls
+        """Let the system move the window, so snapping and tiling still work."""
+        face = self._face()
+        if face is not None:
+            face.startSystemMove()
+
+    @Slot(int)
+    def resizeWindow(self, edges: int) -> None:  # noqa: N802 - the name QML calls
+        """Let the system resize from `edges` (Qt.Edges bits from QML)."""
+        face = self._face()
+        if face is not None:
+            face.startSystemResize(Qt.Edge(edges))
+
+    @Slot()
+    def minimizeWindow(self) -> None:  # noqa: N802 - the name QML calls
+        face = self._face()
+        if face is not None:
+            face.showMinimized()
+
+    @Slot()
+    def maximizeWindow(self) -> None:  # noqa: N802 - the name QML calls
+        face = self._face()
+        if face is not None:
+            face.showMaximized()
+
+    @Slot()
+    def restoreWindow(self) -> None:  # noqa: N802 - the name QML calls
+        face = self._face()
+        if face is not None:
+            face.showNormal()
+
+    @Slot()
+    def closeWindow(self) -> None:  # noqa: N802 - the name QML calls
+        """The same close path as the system bar's button: hide to the tray, or save and quit."""
+        self._window.close()
 
     @Property(bool, constant=True)
     def later(self) -> bool:

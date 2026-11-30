@@ -1129,6 +1129,7 @@ class SettingsBridge(QObject):
             "oneMode": ONE_MODE.get(preset, ""),
             "shortcuts": self._shortcuts,
             "letters": self._letter_keys,
+            "systemBar": self._system_bar,
             "developerBuilds": self._window._updates.get("developer_builds") is True,
             "developerBuildsOffered": offers_developer_builds(install_kind()),
             "feedbackAvailable": feedback.available(),
@@ -2043,6 +2044,12 @@ class SettingsBridge(QObject):
         self._letter_keys = bool(on)
         self._bridge._letter_keys = self._letter_keys  # type: ignore[attr-defined]
         self._bridge.changed.emit()  # type: ignore[attr-defined]
+        self._commit()
+
+    @Slot(bool)
+    def setSystemBar(self, on: bool) -> None:  # noqa: N802 - the name QML calls
+        """Saved now; the window frame changes the next time FlexWeek starts."""
+        self._system_bar = bool(on)
         self._commit()
 
     def _set_optional_int(self, key: str, value: float, bounds: tuple[int, int]) -> None:
