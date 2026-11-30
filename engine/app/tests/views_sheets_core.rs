@@ -2096,6 +2096,43 @@ fn a_sheet_that_opens_with_the_note_or_keeps_it_or_clears_it_says_nothing() {
     );
 }
 
+fn refusal(seq: Value, note: &str, seen: Value) -> Value {
+    run(
+        "refusal_edge",
+        json!({"seq": seq, "note": note, "seen": seen}),
+    )
+}
+
+#[test]
+fn a_refused_next_or_save_is_said_aloud_once_per_refusal() {
+    let announce =
+        |text: &str| json!({"on": "bridge", "call": "_announce", "args": [text], "kwargs": {}});
+    assert_eq!(
+        refusal(json!(2), "Give it a title.", json!(1)),
+        json!([announce("Give it a title."), set("_refused_seen", json!(2))])
+    );
+    assert_eq!(
+        refusal(json!(2), "Give it a title.", json!(2)),
+        json!([set("_refused_seen", json!(2))])
+    );
+}
+
+#[test]
+fn a_sheet_that_opens_or_closes_says_no_refusal() {
+    assert_eq!(
+        refusal(json!(3), "Old words.", Value::Null),
+        json!([set("_refused_seen", json!(3))])
+    );
+    assert_eq!(
+        refusal(Value::Null, "", json!(3)),
+        json!([set("_refused_seen", Value::Null)])
+    );
+    assert_eq!(
+        refusal(json!(4), "", json!(3)),
+        json!([set("_refused_seen", json!(4))])
+    );
+}
+
 #[test]
 fn the_moved_note_prefers_the_block_note_over_the_homework_one() {
     let steps = note(json!("A"), json!("B"), json!(""));

@@ -109,6 +109,9 @@ pub struct BlockDraft {
     time_problem: String,
     until_problem_text: String,
     error: String,
+    refusal_field: String,
+    refusal_note: String,
+    refusal_seq: i64,
     opened: Picture,
     days_week: Value,
     moved_from: Vec<(i64, String)>,
@@ -267,6 +270,9 @@ impl BlockDraft {
             time_problem: String::new(),
             until_problem_text: String::new(),
             error: String::new(),
+            refusal_field: String::new(),
+            refusal_note: String::new(),
+            refusal_seq: 0,
             opened: Picture {
                 title: String::new(),
                 days: Vec::new(),
@@ -448,20 +454,24 @@ impl BlockDraft {
         }
         if self.step == Some(0) && python_strip(&self.title).is_empty() {
             self.title_problem = BLOCK_TITLE_PROBLEM.to_string();
+            self.refuse(clock)?;
             return Ok(false);
         }
         if self.step == Some(1) {
-            if let Some(problem) = self.time_problem(clock)? {
-                self.time_problem = problem;
-                return Ok(false);
-            }
             if self.days.is_empty() {
                 self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
+                self.refuse(clock)?;
+                return Ok(false);
+            }
+            if let Some(problem) = self.time_problem(clock)? {
+                self.time_problem = problem;
+                self.refuse(clock)?;
                 return Ok(false);
             }
             let problem = self.until_text(clock, &self.series_days_now())?;
             if !problem.is_empty() {
                 self.until_problem_text = problem;
+                self.refuse(clock)?;
                 return Ok(false);
             }
         }
@@ -475,11 +485,19 @@ impl BlockDraft {
         if python_strip(&self.title).is_empty() {
             self.title_problem = BLOCK_TITLE_PROBLEM.to_string();
             self.step = self.step.map(|_| 0);
+            self.refuse(clock)?;
+            return Ok(None);
+        }
+        if self.series_days_now().is_empty() {
+            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
+            self.step = self.step.map(|_| 1);
+            self.refuse(clock)?;
             return Ok(None);
         }
         if let Some(problem) = self.time_problem(clock)? {
             self.time_problem = problem;
             self.step = self.step.map(|_| 1);
+            self.refuse(clock)?;
             return Ok(None);
         }
         let mut made = object_owned(&self.original)?;
@@ -515,6 +533,7 @@ impl BlockDraft {
             .clone();
         if !eq(&kind, &Value::from("locked")) {
             self.error = "Use the homework editor for homework sessions.".to_string();
+            self.refuse(clock)?;
             return Ok(None);
         }
         if self.scope == "occurrence"
@@ -523,15 +542,6 @@ impl BlockDraft {
             let mut days = series_days.clone();
             days.sort();
             made.insert("days".into(), json!(days));
-        }
-        let empty = made
-            .get("days")
-            .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty);
-        if empty {
-            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();
-            self.step = self.step.map(|_| 1);
-            return Ok(None);
         }
         if made.contains_key("removed_days") {
             let ticked = made.get("days").cloned().unwrap_or_else(|| json!([]));
@@ -567,12 +577,14 @@ impl BlockDraft {
             } else {
                 self.error = message;
             }
+            self.refuse(clock)?;
             return Ok(None);
         }
         let problem = self.until_text(clock, &self.series_days_now())?;
         if !problem.is_empty() {
             self.until_problem_text = problem;
             self.step = self.step.map(|_| 1);
+            self.refuse(clock)?;
             return Ok(None);
         }
         Ok(Some(made))
@@ -781,7 +793,7 @@ impl BlockDraft {
         let span = self.span();
         let problem = self.span_problem();
         let line = if !problem.is_empty() {
-            problem.clone()
+            String::new()
         } else if !self.moved.is_empty() {
             self.moved.clone()
         } else {
@@ -876,12 +888,9 @@ impl BlockDraft {
             None => "I missed it".to_string(),
             Some(day) => format!("I missed it on {}", full_day_name(&week, day)?),
         };
-        let until_problem = if self.until_problem_text.is_empty() {
-            self.until_text(clock, &self.series_days_now())?
-        } else {
-            self.until_problem_text.clone()
-        };
-        Ok(json!({
+        let until_problem = self.until_shown(clock)?;
+        let blocked = !self.shown_problems(clock)?.is_empty();
+        let mut form = json!({
             "kind": "block",
             "mode": if self.existing { "edit" } else { "add" },
             "heading": if self.existing { "Edit fixed time" } else { "Add fixed time" },
@@ -907,8 +916,8 @@ impl BlockDraft {
             "end": self.end,
             "endOptions": end_options,
             "durationLine": line,
-            "durationIsProblem": !problem.is_empty(),
-            "timeProblem": self.time_problem,
+            "startProblem": if problem.is_empty() { self.time_problem.clone() } else { String::new() },
+            "endProblem": problem,
             "clash": self.clash(&clock.blocks)?,
             "category": self.category.clone().unwrap_or_default(),
             "categoryOptions": categories,
@@ -932,7 +941,13 @@ impl BlockDraft {
             },
             "last": step.is_none_or(|step| step >= 2),
             "canDelete": self.existing,
-        }))
+        });
+        // Added apart from the literal above: it is at the macro's recursion limit.
+        form["blocked"] = json!(blocked);
+        form["focusField"] = json!(self.refusal_field);
+        form["focusNote"] = json!(self.refusal_note);
+        form["focusSeq"] = json!(self.refusal_seq);
+        Ok(form)
     }
 
     pub fn to_value(&self) -> Value {
@@ -966,6 +981,9 @@ impl BlockDraft {
             "time_problem": self.time_problem,
             "until_problem_text": self.until_problem_text,
             "error": self.error,
+            "refusal_field": self.refusal_field,
+            "refusal_note": self.refusal_note,
+            "refusal_seq": self.refusal_seq,
             "opened": picture_value(&self.opened),
             "days_week": self.days_week,
             "moved_from": pair_values(&self.moved_from),
@@ -1011,6 +1029,9 @@ impl BlockDraft {
             time_problem: text_field(map, "time_problem")?,
             until_problem_text: text_field(map, "until_problem_text")?,
             error: text_field(map, "error")?,
+            refusal_field: text_field(map, "refusal_field")?,
+            refusal_note: text_field(map, "refusal_note")?,
+            refusal_seq: py_int(need(map, "refusal_seq")?)?,
             opened: picture_from(need(map, "opened")?)?,
             days_week: need(map, "days_week")?.clone(),
             moved_from: pairs_from(need(map, "moved_from")?)?,
@@ -1082,6 +1103,52 @@ impl BlockDraft {
 
     fn span(&self) -> i64 {
         self.end - self.start
+    }
+
+    fn until_shown(&self, clock: &SheetClock) -> EngineResult<String> {
+        if self.until_problem_text.is_empty() {
+            self.until_text(clock, &self.series_days_now())
+        } else {
+            Ok(self.until_problem_text.clone())
+        }
+    }
+
+    fn on_step(&self, index: i64) -> bool {
+        self.step.is_none_or(|step| step == index)
+    }
+
+    /// The problems on screen for the current step, as (field, words), in the order the fields are drawn.
+    /// The field is empty for a problem that belongs to no single field.
+    fn shown_problems(&self, clock: &SheetClock) -> EngineResult<Vec<(&'static str, String)>> {
+        let mut found = Vec::new();
+        if self.on_step(0) {
+            found.push(("title", self.title_problem.clone()));
+        }
+        if self.on_step(1) {
+            let span = self.span_problem();
+            let start = if span.is_empty() {
+                self.time_problem.clone()
+            } else {
+                String::new()
+            };
+            found.push(("days", self.days_problem.clone()));
+            found.push(("until", self.until_shown(clock)?));
+            found.push(("start", start));
+            found.push(("end", span));
+        }
+        found.push(("", self.error.clone()));
+        found.retain(|(_, words)| !words.is_empty());
+        Ok(found)
+    }
+
+    /// A refused Next or Save: the first bad field gets the keyboard and its words are said aloud.
+    fn refuse(&mut self, clock: &SheetClock) -> EngineResult<()> {
+        if let Some((field, words)) = self.shown_problems(clock)?.into_iter().next() {
+            self.refusal_field = field.to_string();
+            self.refusal_note = words;
+            self.refusal_seq += 1;
+        }
+        Ok(())
     }
 
     fn span_problem(&self) -> String {
