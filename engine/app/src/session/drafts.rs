@@ -20,6 +20,7 @@ use super::changes::{self, SaveAnswer, SaveDraft, SaveFailureKind, StepPlace, Tr
 use super::leaving::Unsaved;
 use super::plan_flow::stored_weeks_json;
 use super::week::{self, DraftFlags, History, LoadFinish, LoadReply, LoadRoute, ReadWeek, Row};
+use super::words;
 
 /// A week's own fields: what the open week holds and what a week set aside keeps.
 const WEEK_FIELDS: [&str; 21] = [
@@ -203,6 +204,14 @@ pub struct Drafts {
     clock: u64,
     deleting: Option<Deleting>,
     effects: effects::Effects,
+    /// Edits the student has made, ever; compared with `sent_edits` to tell whether anything changed
+    /// while a request was out.
+    edits: u64,
+    /// `edits` when the latest request began.
+    sent_edits: u64,
+    /// Weeks whose refused request kept the student's later edits: each is read again once they are
+    /// saved. Per week, so reading another week does not forgive this one.
+    reload_after_save: BTreeSet<String>,
 }
 
 /// Everything an answer can change but the effects waiting for answers, kept so a failed answer
@@ -255,6 +264,9 @@ impl Default for Drafts {
             clock: 0,
             deleting: None,
             effects: effects::Effects::default(),
+            edits: 0,
+            sent_edits: 0,
+            reload_after_save: BTreeSet::new(),
         }
     }
 }
@@ -406,6 +418,35 @@ fn id_set(value: &Value) -> Result<Value, String> {
 }
 
 impl Drafts {
+    /// A new request goes out: edits made from now on were not part of it.
+    pub(super) fn begin_request(&mut self) {
+        self.sent_edits = self.edits;
+    }
+
+    fn open_week(&self) -> String {
+        self.field("week_start")
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    fn edited(&mut self) {
+        self.edits += 1;
+    }
+
+    /// What the window does when the service says a homework in the week was deleted on another device.
+    /// With no edit since the request began, and none still unsaved from an earlier refusal, the week
+    /// is read again at once, discarding the refused changes. Otherwise nothing is discarded: the words
+    /// say to save, and the read waits for that save (or for the Reload action).
+    fn homework_deleted(&mut self) -> (&'static str, bool) {
+        let open = self.open_week();
+        if self.edits == self.sent_edits && !self.reload_after_save.contains(&open) {
+            return (words::HOMEWORK_DELETED, true);
+        }
+        self.reload_after_save.insert(open);
+        (words::HOMEWORK_DELETED_EDITED, false)
+    }
+
     fn bump(&mut self, name: &str) {
         self.clock += 1;
         self.versions.insert(name.to_string(), self.clock);
@@ -747,6 +788,8 @@ impl Drafts {
             }
             "drafts_load" => self.load(command),
             "drafts_reload" => {
+                let open = self.open_week();
+                self.reload_after_save.remove(&open);
                 self.set_pending(None);
                 self.put("dirty", json!(false));
                 self.put("conflict", json!(false));
@@ -767,6 +810,17 @@ impl Drafts {
             "drafts_travel" => self.travel(flag(command, "redo")?, busy),
             "drafts_save" => self.save(command),
             "drafts_drop_refused" => Ok(json!({ "dropped": self.drop_refused() })),
+            "drafts_refusal_reload" => {
+                let status = command["status"]
+                    .as_i64()
+                    .ok_or("status is a whole number")?;
+                if status == 422 && text(command, "message")? == words::HOMEWORK_DELETED {
+                    let (said, reload) = self.homework_deleted();
+                    Ok(json!({ "words": said, "reload": reload }))
+                } else {
+                    Ok(json!({ "words": null, "reload": false }))
+                }
+            }
             "drafts_attempt" => self.attempt(command),
             "drafts_preview_attempt" => {
                 self.put("preview_attempt", json!(text(command, "key")?));
@@ -839,6 +893,7 @@ impl Drafts {
     /// The account is gone: the window's `_clear_local`. Whether a save joins, its held words, its
     /// refusal and the move attempt stay as they were, as they did in the window.
     pub fn clear(&mut self, week_start: &str) {
+        self.reload_after_save.clear();
         for name in self.week.fields.keys().cloned().collect::<Vec<_>>() {
             self.put(&name, default_value(&name));
         }
@@ -992,6 +1047,7 @@ impl Drafts {
         self.put("week_start", json!(week.start));
         self.put("dirty", json!(false));
         self.put("conflict", json!(false));
+        self.reload_after_save.remove(&week.start);
         self.set_pending(None);
         self.put("pending_step", Value::Null);
         self.put("trace", Value::Null);
@@ -1027,6 +1083,7 @@ impl Drafts {
         self.put("dirty", json!(true));
         self.put("conflict", json!(false));
         self.set_pending(None);
+        self.edited();
         let trace = match command.get("trace") {
             Some(trace) if !trace.is_null() => {
                 object(trace, "trace")?;
@@ -1116,6 +1173,7 @@ impl Drafts {
         if optional_flag(command, "mark_dirty")? {
             self.put("dirty", json!(true));
             self.set_pending(None);
+            self.edited();
         }
         Ok(json!({}))
     }
@@ -1126,6 +1184,7 @@ impl Drafts {
         self.put("history_label", json!(text(command, "history_label")?));
         self.put("dirty", json!(true));
         self.set_pending(None);
+        self.edited();
         Ok(json!({}))
     }
 
@@ -1608,6 +1667,7 @@ impl Drafts {
             "words": acknowledged.words,
             "planned": acknowledged.planned,
             "open_week": has_open_week,
+            "reload_kept": self.reload_after_save.contains(&self.open_week()),
         }))
     }
 
@@ -1660,13 +1720,24 @@ impl Drafts {
             .ok_or("status is a whole number")?;
         let message = text(command, "message")?;
         self.put("join_step", json!(false));
-        let refusal = changes::refuse_save(
+        let mut refusal = changes::refuse_save(
             status,
             message,
             self.action.direction(),
             self.action.step().is_some(),
         );
-        if refusal.roll_back {
+        // An edit made after the request began is not part of what the rollback would restore, so it
+        // keeps the draft (the Undo or Redo step still goes back on its stack).
+        let mut keep_draft = false;
+        if refusal.reload_words == Some(words::HOMEWORK_DELETED) {
+            let (said, reload) = self.homework_deleted();
+            if !reload {
+                refusal.failure.words = said.to_string();
+                refusal.reload_words = None;
+                keep_draft = true;
+            }
+        }
+        if refusal.roll_back && !keep_draft {
             self.put("blocks", self.field("committed_blocks").clone());
             self.put("assignments", self.field("committed_assignments").clone());
             self.set_dirty_ids([]);

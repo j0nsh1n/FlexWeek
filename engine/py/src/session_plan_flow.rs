@@ -400,6 +400,7 @@ impl PlanFlowHandle {
                 refollow: require_bool(&fields, "refollow")?,
                 wrote_open: require_bool(&fields, "wrote_open")?,
                 first_weekday: require_i64(&fields, "first_weekday")?,
+                reload_kept: require_bool(&fields, "reload_kept")?,
             };
             let steps = self.update(py, |flow| flow.post_pending_ok(&input))?;
             Ok(steps_json(&steps))

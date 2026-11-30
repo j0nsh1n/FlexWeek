@@ -13,6 +13,8 @@ use flexweek_engine::{EngineError, EngineResult};
 use flexweek_service::{blocks, homework_saves};
 use serde_json::{Map, Value, json};
 
+use super::words;
+
 pub fn assignment_write(id: &str, item: Option<&Value>, revision: i64) -> EngineResult<Value> {
     let assignment = item
         .map(|item| {
@@ -730,7 +732,8 @@ pub struct Refusal {
     pub roll_back: bool,
     /// The Undo or Redo step goes back on the stack it came from.
     pub step_back: Option<Travel>,
-    /// An Undo or Redo the server refused reads the week again, saying this.
+    /// A save the server refused reads the week again, saying this: a refused Undo or Redo, or a week
+    /// that names a homework deleted on another device.
     pub reload_words: Option<&'static str>,
 }
 
@@ -748,6 +751,10 @@ pub fn refuse_save(
         conflict,
         roll_back: step_back.is_some() && !conflict,
         step_back,
-        reload_words: (traveling.is_some() && conflict).then_some(TRAVEL_REFUSED),
+        reload_words: if status == 422 && message == words::HOMEWORK_DELETED {
+            Some(words::HOMEWORK_DELETED)
+        } else {
+            (traveling.is_some() && conflict).then_some(TRAVEL_REFUSED)
+        },
     }
 }

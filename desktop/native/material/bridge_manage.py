@@ -72,10 +72,12 @@ class AccountActions:
         window: Any,
         ask: Callable[[dict, dict[str, Callable[[], None]]], None],
         close: Callable[[], None],
+        state: Any = None,
     ) -> None:
         self._window = window
         self._ask = ask
         self._close = close
+        self._state = state
 
     @property
     def _session(self) -> Any:
@@ -96,16 +98,23 @@ class AccountActions:
         self._ask(question, {"delete": lambda: self._deleted(password)})
 
     def _deleted(self, password: str) -> None:
-        """Delete was asked for over the open sheet. It closes, then the account goes."""
-        self._close()
+        """Delete was asked for over the open sheet. The sheet closes once the server confirms."""
+        if self._state is not None:
+            self._state.start_delete()
         self._session.delete_account(password)
 
     def export_account(self, password: str) -> None:
-        self._session.export_account(password, self._window._write_account_file)
+        self._session.export_account(password, self._exported)
+
+    def _exported(self, snapshot: dict) -> None:
+        self._close()
+        self._window._write_account_file(snapshot)
 
     def import_account(self) -> None:
         path, _ = QFileDialog.getOpenFileName(None, "Import backup file", "", "JSON (*.json)")
         if not path:
+            if self._state is not None:
+                self._state.cancel_pending()
             return
         try:
             raw = Path(path).read_text()
@@ -119,10 +128,17 @@ class AccountActions:
         self._session.preview_account_import(json.loads(snapshot_json), self._confirm_transfer)
 
     def _confirm_transfer(self) -> None:
+        if self._state is not None:
+            self._state.cancel_pending()
         preview = self._session.transfer_preview
         if preview is None:
             return
-        self._ask(import_question(preview), {"import": self._session.apply_account_import})
+        self._ask(import_question(preview), {"import": self._apply_import})
+
+    def _apply_import(self) -> None:
+        if self._state is not None:
+            self._state.start_import()
+        self._session.apply_account_import()
 
     def export_week(self) -> None:
         name = str(flexweek_engine.views_week_export_filename(self._session.week_start))

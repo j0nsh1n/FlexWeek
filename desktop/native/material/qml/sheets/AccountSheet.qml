@@ -51,8 +51,12 @@ SheetFrame {
         ground: pal.surfaceContainerHigh
         label: "Current password"
         secret: true
+        problem: root.f.currentProblem ? root.f.currentProblem : ""
         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-        onEdited: (value) => text = value
+        onEdited: (value) => {
+            text = value
+            root.sheets.clearAccountProblem("current")
+        }
     }
     AccountField {
         id: newPassword
@@ -65,8 +69,12 @@ SheetFrame {
         ground: pal.surfaceContainerHigh
         label: "New password"
         secret: true
+        problem: root.f.newProblem ? root.f.newProblem : ""
         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-        onEdited: (value) => text = value
+        onEdited: (value) => {
+            text = value
+            root.sheets.clearAccountProblem("new")
+        }
     }
     Button {
         objectName: "changePassword"
@@ -162,6 +170,12 @@ SheetFrame {
         text: "Delete account"
         accessName: "Delete account"
         onClicked: root.sheets.accountAct("delete", currentPassword.text, "")
+    }
+    FieldNote {
+        objectName: "accountError"
+        theme: root.theme
+        problem: true
+        text: root.f.error ? root.f.error : ""
     }
     trailing: Button {
         objectName: "accountClose"

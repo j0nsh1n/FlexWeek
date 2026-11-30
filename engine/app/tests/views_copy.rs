@@ -677,15 +677,22 @@ fn sign_in_and_sign_up_name_the_first_problem() {
         copy::sign_in_problem("", "long-enough-pw").unwrap(),
         "Type your username."
     );
-    assert_eq!(
-        copy::sign_in_problem("ab", "long-enough-pw").unwrap(),
-        "No FlexWeek username looks like that. Usernames are 3\u{2013}32 letters, numbers or underscores."
-    );
+    for name in ["ab", "jo hn", &"a".repeat(33)] {
+        assert_eq!(
+            copy::sign_in_problem(name, "long-enough-pw-1").unwrap(),
+            "Use 3 to 32 letters, numbers or underscores, with no spaces."
+        );
+    }
     assert_eq!(
         copy::sign_in_problem("sam", "short-pass").unwrap(),
         "Passwords have at least 12 characters. Try again, or choose Forgot password."
     );
     assert_eq!(copy::sign_in_problem("sam", "long-enough-pw").unwrap(), "");
+    assert_eq!(
+        copy::sign_in_problem("sam", &"p".repeat(129)).unwrap(),
+        "Use 128 characters or fewer."
+    );
+    assert_eq!(copy::sign_in_problem("sam", &"p".repeat(128)).unwrap(), "");
     assert!(!copy::username_ok("ab"));
     assert!(copy::username_ok("abc"));
     assert!(copy::username_ok("a_b"));

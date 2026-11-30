@@ -48,6 +48,11 @@ pub enum PendingStep {
         then: Vec<PendingStep>,
     },
     ReloadOpen,
+    /// Read the open week again without discarding unsaved edits, then these steps only when no read
+    /// started.
+    ReloadKept {
+        then: Vec<PendingStep>,
+    },
     RunWaiting,
 }
 
@@ -84,6 +89,10 @@ impl PendingStep {
                 "then": then.iter().map(Self::to_json).collect::<Vec<_>>(),
             }),
             Self::ReloadOpen => json!({"kind": "reload_open"}),
+            Self::ReloadKept { then } => json!({
+                "kind": "reload_kept",
+                "then": then.iter().map(Self::to_json).collect::<Vec<_>>(),
+            }),
             Self::RunWaiting => json!({"kind": "run_waiting"}),
         }
     }
@@ -195,6 +204,7 @@ impl PlanFlow {
             input.refollow,
             open,
             input.wrote_open,
+            input.reload_kept,
         ));
         Ok(steps)
     }
@@ -389,6 +399,9 @@ pub struct PostPending {
     pub refollow: bool,
     pub wrote_open: bool,
     pub first_weekday: i64,
+    /// A refused save named a homework deleted elsewhere while the student kept editing: the week is
+    /// read again once those edits are saved.
+    pub reload_kept: bool,
 }
 
 pub struct SolveCommitInput<'a> {
@@ -689,12 +702,17 @@ fn follow_up(
     refollow: bool,
     open: bool,
     wrote_open: bool,
+    reload_kept: bool,
 ) -> PendingStep {
     if let Some(week) = destination {
         return PendingStep::LoadDestination { week };
     }
     let next = if !open && wrote_open {
         PendingStep::ReloadOpen
+    } else if reload_kept {
+        PendingStep::ReloadKept {
+            then: vec![PendingStep::RunWaiting],
+        }
     } else {
         PendingStep::RunWaiting
     };

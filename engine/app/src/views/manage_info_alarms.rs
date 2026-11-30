@@ -16,12 +16,15 @@ use flexweek_engine::model::valid_spotify_url;
 use flexweek_engine::stored::{py_str, truthy, type_name};
 use flexweek_engine::time::py_int;
 use flexweek_engine::{EngineError, EngineResult, ErrorKind};
+use flexweek_service::accounts;
 use serde_json::{Map, Value, json};
 
+use crate::session::transfer::IMPORTED_ACCOUNT;
+use crate::session::words::{self, PASSWORD_REQUIRED};
 use crate::views::copy::{
     self, ABOUT_HERE, ABOUT_LINE, ACCOUNT_CODES_NOTE, ACCOUNT_DATA_NOTE, ACCOUNT_PASSWORD_NOTE,
     DELETE_ACCOUNT_QUESTION, HELP_PLANNING_MATERIAL, HELP_SCREENS, READ_FAILED,
-    REPLACE_WEEK_QUESTION,
+    REPLACE_WEEK_QUESTION, SIGN_UP_LONG_PASSWORD,
 };
 
 pub const MAX_ALARMS: i64 = 20;
@@ -747,6 +750,16 @@ pub fn where_saved(storage: &Value) -> EngineResult<&'static str> {
 }
 
 pub fn account_form(storage: &Value, remaining: &Value) -> EngineResult<Value> {
+    account_form_with_problems(storage, remaining, "", "", "")
+}
+
+fn account_form_with_problems(
+    storage: &Value,
+    remaining: &Value,
+    current_problem: &str,
+    new_problem: &str,
+    error: &str,
+) -> EngineResult<Value> {
     let storage_map = as_optional_dict(storage, "storage")?;
     let username = truthy_str_or(storage_map.and_then(|map| map.get("username")), "");
     let where_text = where_saved(storage)?;
@@ -769,7 +782,261 @@ pub fn account_form(storage: &Value, remaining: &Value) -> EngineResult<Value> {
         "codesProblem": py_eq_int(remaining, 0),
         "dataNote": ACCOUNT_DATA_NOTE,
         "files": files,
+        "currentProblem": current_problem,
+        "newProblem": new_problem,
+        "error": error,
     }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountPending {
+    Password,
+    Codes,
+    Export,
+    Import,
+    Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccountActPlan {
+    Ignore,
+    Refuse { announce: &'static str },
+    Run { action: &'static str, close: bool },
+}
+
+impl AccountActPlan {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Ignore => json!({"kind": "ignore"}),
+            Self::Refuse { announce } => json!({"kind": "refuse", "announce": announce}),
+            Self::Run { action, close } => json!({"kind": action, "close": close}),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountStatusOutcome {
+    Ignore,
+    Close,
+    Publish,
+}
+
+impl AccountStatusOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ignore => "ignore",
+            Self::Close => "close",
+            Self::Publish => "publish",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountSheetState {
+    pub current_problem: String,
+    pub new_problem: String,
+    pub error: String,
+    pub pending: Option<AccountPending>,
+}
+
+// Matches the success sentences emitted by `session/account.rs`.
+const PASSWORD_REPLACED: &str = "Password replaced.";
+const CODES_REPLACED: &str = "Save these replacement recovery codes.";
+const ACCOUNT_DELETED: &str = "Account deleted.";
+
+/// A password over 128 characters gets the sign-in form's words; empty or short keeps the
+/// 12-character sentence.
+fn password_refusal(password: &str) -> &'static str {
+    if password.chars().count() > 128 {
+        SIGN_UP_LONG_PASSWORD
+    } else {
+        PASSWORD_REQUIRED
+    }
+}
+
+impl AccountSheetState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.clear_problems();
+        self.pending = None;
+    }
+
+    fn clear_problems(&mut self) {
+        self.current_problem.clear();
+        self.new_problem.clear();
+        self.error.clear();
+    }
+
+    pub fn clear_problem(&mut self, field: &str) -> bool {
+        match field {
+            "current" if !self.current_problem.is_empty() || !self.error.is_empty() => {
+                self.current_problem.clear();
+                self.error.clear();
+                true
+            }
+            "new" if !self.new_problem.is_empty() || !self.error.is_empty() => {
+                self.new_problem.clear();
+                self.error.clear();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn start_delete(&mut self) {
+        self.pending = Some(AccountPending::Delete);
+    }
+
+    pub fn start_import(&mut self) {
+        self.pending = Some(AccountPending::Import);
+    }
+
+    pub fn cancel_pending(&mut self) {
+        self.pending = None;
+    }
+
+    /// The window's account changed, so a request the sheet is waiting on was dropped without an answer
+    /// to say; a later unrelated status must not be read as its result. A delete that went through
+    /// also signs the window out, and its own "Account deleted." follows, so that one keeps waiting.
+    pub fn request_ended(&mut self, signed_in: bool) {
+        if signed_in || self.pending != Some(AccountPending::Delete) {
+            self.pending = None;
+        }
+    }
+
+    pub fn act(
+        &mut self,
+        kind: &str,
+        action: &str,
+        password: &str,
+        new_password: &str,
+    ) -> AccountActPlan {
+        if kind != "account" {
+            return AccountActPlan::Ignore;
+        }
+        match action {
+            "password" => {
+                self.clear_problems();
+                if accounts::checked_password(password).is_err() {
+                    let said = password_refusal(password);
+                    self.current_problem = said.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse { announce: said };
+                }
+                if accounts::checked_password(new_password).is_err() {
+                    let said = password_refusal(new_password);
+                    self.new_problem = said.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse { announce: said };
+                }
+                self.pending = Some(AccountPending::Password);
+                AccountActPlan::Run {
+                    action: "password",
+                    close: false,
+                }
+            }
+            "codes" | "export" | "import" | "delete" => {
+                self.clear_problems();
+                if accounts::checked_password(password).is_err() {
+                    let said = password_refusal(password);
+                    self.current_problem = said.to_string();
+                    self.pending = None;
+                    return AccountActPlan::Refuse { announce: said };
+                }
+                let (name, pending) = match action {
+                    "codes" => ("codes", Some(AccountPending::Codes)),
+                    "export" => ("export", Some(AccountPending::Export)),
+                    "import" => ("import", Some(AccountPending::Import)),
+                    // Delete asks for confirmation first; `start_delete` arms pending on confirm.
+                    _ => ("delete", None),
+                };
+                self.pending = pending;
+                AccountActPlan::Run {
+                    action: name,
+                    close: false,
+                }
+            }
+            "week" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "week",
+                    close: true,
+                }
+            }
+            "day" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "day",
+                    close: true,
+                }
+            }
+            "import-week" => {
+                self.clear_problems();
+                self.pending = None;
+                AccountActPlan::Run {
+                    action: "import-week",
+                    close: true,
+                }
+            }
+            _ => AccountActPlan::Ignore,
+        }
+    }
+
+    pub fn on_status(&mut self, text: &str) -> AccountStatusOutcome {
+        let Some(pending) = self.pending else {
+            return AccountStatusOutcome::Ignore;
+        };
+        if text.is_empty()
+            || text.ends_with('\u{2026}')
+            || matches!(text, "Saved." | "Saved preferences." | "This week.")
+        {
+            return AccountStatusOutcome::Ignore;
+        }
+        let succeeded = matches!(
+            (pending, text),
+            (AccountPending::Password, PASSWORD_REPLACED)
+                | (AccountPending::Codes, CODES_REPLACED)
+                | (AccountPending::Import, IMPORTED_ACCOUNT)
+                | (AccountPending::Delete, ACCOUNT_DELETED)
+        );
+        if succeeded {
+            self.reset();
+            return AccountStatusOutcome::Close;
+        }
+        self.pending = None;
+        self.clear_problems();
+        if text == words::PASSWORD_SAME
+            || (text == words::PASSWORD_LENGTH_HINT && pending == AccountPending::Password)
+        {
+            self.new_problem = text.to_string();
+        } else if matches!(
+            text,
+            words::WRONG_PASSWORD
+                | words::PASSWORD_REQUIRED
+                | words::PASSWORD_LENGTH_HINT
+                | words::TOO_MANY_TRIES
+        ) {
+            self.current_problem = text.to_string();
+        } else {
+            self.error = text.to_string();
+        }
+        AccountStatusOutcome::Publish
+    }
+
+    pub fn form(&self, storage: &Value, remaining: &Value) -> EngineResult<Value> {
+        account_form_with_problems(
+            storage,
+            remaining,
+            &self.current_problem,
+            &self.new_problem,
+            &self.error,
+        )
+    }
 }
 
 pub fn restore_form(

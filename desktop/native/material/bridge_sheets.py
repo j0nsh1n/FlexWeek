@@ -34,7 +34,6 @@ from desktop.native.material.bridge_manage import (
     RESTORE_FIRST,
     RESTORE_QUESTION,
     AccountActions,
-    account_form,
     restore_form,
 )
 from desktop.native.material.sheet_block import BlockDraft
@@ -184,7 +183,8 @@ class SheetsBridge(QObject):
         self._restore_selected = ""
         self._restore_label = ""
         self._manage_note = ""
-        self._account_actions = AccountActions(window, self._ask_then, self._close)
+        self._account_state = flexweek_engine.AccountSheetCore()
+        self._account_actions = AccountActions(window, self._ask_then, self._close, self._account_state)
         # What was typed into a new Add sheet that Esc closed, kept for the next Add of that kind.
         self._kept_homework = None
         self._kept_block = None
@@ -231,6 +231,11 @@ class SheetsBridge(QObject):
             account = getattr(session, "account_changed", None)
             if account is not None:
                 account.connect(self._drop_kept)
+                account.connect(self._account_request_ended)
+
+    def _account_request_ended(self, account: object = None) -> None:
+        """A sign-in or sign-out drops the Manage account sheet's request without an answer."""
+        self._account_state.request_ended(account is not None)
 
     def _drop_kept(self, _account: object = None) -> None:
         """Typing kept after Esc belongs to the account that typed it."""
@@ -338,6 +343,7 @@ class SheetsBridge(QObject):
         self._ask_handlers = None
         self._manage_note = ""
         self._noted = None
+        self._account_state.reset()
         self._refused_seen = None
         self._publish()
 
@@ -356,6 +362,7 @@ class SheetsBridge(QObject):
         self._block = None
         self._alarm = None
         self._preview = None
+        self._account_state.reset()
         self._run(plan["clear"])
         self._publish()
         _invoke(done, None)
@@ -1171,6 +1178,13 @@ class SheetsBridge(QObject):
     def _on_status(self, text: str) -> None:
         """The session says "Replanning…" and the preview's count through the same signal. The sheet
         shows the count itself, so only a real problem goes under it."""
+        if self._kind == "account":
+            {
+                "ignore": _nothing,
+                "close": self._close,
+                "publish": self._publish,
+            }[self._account_state.on_status(text)]()
+            return
         if self._kind == "restore":
             self._manage_note = text
             self._publish()
@@ -1790,27 +1804,36 @@ class SheetsBridge(QObject):
 
     @Slot(str, str, str)
     def accountAct(self, action: str, password: str, new_password: str) -> None:
-        """A button of the Account sheet. It closes, then does what the Widgets dialog did once it had
-        closed. Delete stays open under its question, so Cancel finds the fields as they were."""
-        if self._kind != "account":
-            return
+        """A button of the Account sheet. Password-gated actions check the password first and stay
+        open on refusal; a success closes the sheet."""
+        plan = json.loads(self._account_state.act_json(self._kind, action, password, new_password))
         acts = self._account_actions
-        if action == "delete":
-            acts.delete(password)
-            return
-        run = {
-            "password": lambda: acts.change_password(password, new_password),
-            "codes": lambda: acts.replace_codes(password),
-            "export": lambda: acts.export_account(password),
-            "import": acts.import_account,
-            "week": acts.export_week,
-            "day": acts.export_day,
-            "import-week": acts.import_file,
-        }.get(action)
-        if run is None:
-            return
-        self._close()
+        {
+            "ignore": _nothing,
+            "refuse": lambda: self._refuse_account(plan["announce"]),
+            "password": lambda: self._run_account(
+                plan["close"], lambda: acts.change_password(password, new_password)
+            ),
+            "codes": lambda: self._run_account(plan["close"], lambda: acts.replace_codes(password)),
+            "export": lambda: self._run_account(plan["close"], lambda: acts.export_account(password)),
+            "import": lambda: self._run_account(plan["close"], acts.import_account),
+            "delete": lambda: self._run_account(plan["close"], lambda: acts.delete(password)),
+            "week": lambda: self._run_account(plan["close"], acts.export_week),
+            "day": lambda: self._run_account(plan["close"], acts.export_day),
+            "import-week": lambda: self._run_account(plan["close"], acts.import_file),
+        }[plan["kind"]]()
+
+    def _refuse_account(self, words: str) -> None:
+        self._publish()
+        self._announce(words)
+
+    def _run_account(self, close_first: bool, run: Any) -> None:
+        {True: self._close, False: self._publish}[close_first]()
         run()
+
+    @Slot(str)
+    def clearAccountProblem(self, field: str) -> None:
+        {True: self._publish, False: _nothing}[self._account_state.clear_problem(field)]()
 
     @Slot()
     def openRestore(self) -> None:
@@ -2020,7 +2043,12 @@ class SheetsBridge(QObject):
         return update_form(self._update, self._update_current, self._update_state)
 
     def _form_account(self) -> dict:
-        return account_form(self._session.storage_info, self._session.recovery_remaining)
+        return json.loads(
+            self._account_state.form_json(
+                json.dumps(self._session.storage_info),
+                json.dumps(self._session.recovery_remaining),
+            )
+        )
 
     def _form_restore(self) -> dict:
         session = self._session
