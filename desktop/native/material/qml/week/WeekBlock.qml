@@ -261,8 +261,8 @@ Item {
         enabled: cell.canOpen
         gesturePolicy: TapHandler.WithinBounds
         onTapped: (point) => {
-            cell.holdSecondClick(point.scenePosition)
             cell.opened()
+            cell.holdSecondClick(point.scenePosition)
         }
     }
     // The Edit sheet opens on the first click of a double-click, so the second click would land on whatever

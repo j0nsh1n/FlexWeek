@@ -30,24 +30,23 @@ Item {
 
     // The Edit sheet opens on the first click of a double-click on a block, so the second click lands on what
     // the sheet put under that spot. This one area lives as long as the window: a block (which the screen may
-    // rebuild at any time) only tells it where it was clicked.
+    // rebuild at any time) only tells it where it was clicked, after its sheet has opened.
     function holdAt(scenePoint) {
         var spot = root.mapFromItem(null, scenePoint.x, scenePoint.y)
         var reach = Application.styleHints.mouseDoubleClickDistance
+        // Qt still counts a press reach px away on either axis as a double-click, so both edges are in.
         guard.x = spot.x - reach
         guard.y = spot.y - reach
-        guard.width = 2 * reach
-        guard.height = 2 * reach
-        guard.openedKind = ""
-        guard.armed = true
+        guard.width = 2 * reach + 1
+        guard.height = 2 * reach + 1
+        guard.armed = root.kind !== ""
         guardTimer.restart()
     }
 
     MouseArea {
         id: guard
+        // Set only once the block's sheet is open; any change of sheet (closing, or another opening) ends it.
         property bool armed: false
-        // The kind of the sheet this hold was set for; any other sheet opening, or this one closing, ends it.
-        property string openedKind: ""
         z: 100000
         enabled: armed && root.kind !== ""
         // Qt's own double-click test is per axis, so the area is a square, not a circle.
@@ -121,12 +120,7 @@ Item {
     }
     // The Loader builds the new sheet in this same change, so look for it a turn later.
     onKindChanged: {
-        if (guard.armed) {
-            if (kind === "" || (guard.openedKind !== "" && kind !== guard.openedKind))
-                guard.armed = false
-            else if (guard.openedKind === "")
-                guard.openedKind = kind
-        }
+        guard.armed = false
         Qt.callLater(function () { if (root.kind !== "" && loader.item) loader.item.focusFirst() })
     }
     onMenuChanged: if (menu) remember()

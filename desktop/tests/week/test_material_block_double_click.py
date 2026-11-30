@@ -300,7 +300,8 @@ def test_a_second_press_off_on_both_axes_inside_qts_square_is_still_stopped(
     _block, spot = under_a_control(qapp, window, "week", "blockCancel")
     sheets = bridge(window).sheets
     reach = QGuiApplication.styleHints().mouseDoubleClickDistance()
-    assert reach >= 2
+    # The old circle also stopped presses 1-2 px off on both axes; from 4 px only the square does.
+    assert reach >= 4
     QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
     wait_until(qapp, lambda: sheets.kind == "block")
     QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, QPoint(spot.x() + reach - 1, spot.y() + reach - 1))
