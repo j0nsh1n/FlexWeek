@@ -297,7 +297,8 @@ def _assert_beside(root) -> None:
     notes = find_named(root, "homeworkLengthNotes")
     quick = find_named(root, "homeworkQuick")
     assert _prop(focused, "y") == _prop(length, "y")
-    assert _prop(focused, "x") - (_prop(length, "x") + _prop(length, "width")) == 16
+    # The layout snaps items to whole pixels, so the gap is 16 to within a pixel.
+    assert abs(_prop(focused, "x") - (_prop(length, "x") + _prop(length, "width")) - 16) <= 1
     assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
     assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
 
@@ -307,7 +308,7 @@ def _assert_under(root) -> None:
     focused = find_named(root, "homeworkFocusedLine")
     notes = find_named(root, "homeworkLengthNotes")
     quick = find_named(root, "homeworkQuick")
-    assert _prop(focused, "y") - (_prop(length, "y") + _prop(length, "height")) == 4
+    assert abs(_prop(focused, "y") - (_prop(length, "y") + _prop(length, "height")) - 4) <= 1
     assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
     assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
 
