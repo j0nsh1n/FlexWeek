@@ -398,8 +398,10 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 20
                     anchors.verticalCenter: parent.verticalCenter
-                    // Only as wide as the words, so the empty stretch after them can move the window.
-                    width: Math.min(implicitWidth, Math.max(0, tools.x - 12 - x))
+                    // With the own bar the title is only as wide as its words, so the empty stretch after
+                    // them can move the window; with the system bar it reaches the tools as before.
+                    width: root.ownBar ? Math.min(implicitWidth, Math.max(0, tools.x - 12 - x))
+                                       : Math.max(0, tools.x - 12 - x)
                     text: bridge.title
                     color: topPalette.inkSurface
                     font.family: M3Font.heading
@@ -538,8 +540,8 @@ Item {
                     Rectangle {
                         id: clockPill
                         objectName: "materialClockPill"
-                        // The header is full at the smallest window width.
-                        visible: root.width >= 900
+                        // The own bar's buttons fill the header at the smallest window width.
+                        visible: !root.ownBar || root.width >= 900
                         anchors.verticalCenter: parent.verticalCenter
                         height: 36
                         width: clockText.implicitWidth + 24
@@ -1149,6 +1151,8 @@ Item {
         id: accountLayer
         objectName: "accountLayer"
         anchors.fill: parent
+        // The slim strip is a row of its own, so no sign-in or setup control sits under the buttons.
+        anchors.topMargin: root.ownBar ? 40 : 0
         z: 100
         active: root.bridge ? root.bridge.account.phase !== "app" : false
         sourceComponent: AccountFlow {
@@ -1159,6 +1163,14 @@ Item {
             highContrast: root.highContrast
         }
     }
+    Rectangle {
+        objectName: "materialSlimBackdrop"
+        z: 99
+        visible: root.ownBar && accountLayer.active
+        width: parent.width
+        height: 40
+        color: chromePalette.surface
+    }
     // The window bar's own parts sit above every sheet, dialog and scrim so they always work.
     DragArea {
         id: dragStrip
@@ -1168,7 +1180,8 @@ Item {
         bridge: root.bridge
         y: 0
         height: root.slimBar ? 40 : 64
-        x: root.slimBar ? 0 : rail.width + title.x + title.width
+        // On Focus the strip starts after the Back button so a press on Back never turns into a window move.
+        x: root.slimBar ? (accountLayer.active ? 0 : 72) : rail.width + title.x + title.width
         width: Math.max(0, (root.slimBar ? root.width : rail.width + tools.x) - x - (root.slimBar ? chrome.width : 0))
     }
     WindowButtons {

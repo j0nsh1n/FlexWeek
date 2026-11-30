@@ -15,6 +15,7 @@ from desktop.tests.settings.support_material_settings import (
     _material_file,
     _named,
     _open_settings,
+    _panel,
 )
 from desktop.tests.waiting import wait_until
 from desktop.tests.window_support import look_file, qapp  # noqa: F401
@@ -62,3 +63,24 @@ def test_the_switch_saves_now_and_waits_for_a_restart(qapp: QApplication, window
 
     _click(qapp, window, _named(root, "systemBar")[0])
     wait_until(qapp, lambda: "systemBar" not in _material_file())
+
+
+def test_importing_a_shared_look_keeps_this_computers_window_bar_choice(
+    qapp: QApplication, window: NativeWindow
+) -> None:
+    root = _open_settings(qapp, window, "computer")
+    _click(qapp, window, _named(root, "systemBar")[0])
+    wait_until(qapp, lambda: _material_file().get("systemBar") is True)
+
+    panel = _panel(window)
+    panel.openAdvanced()
+    panel.setCorner(4)
+    panel.exportLook()
+    shared = str(panel.property("state")["exportText"])
+    assert "systemBar" not in shared
+    panel.resetAdvanced()
+    panel.importText(shared)
+    assert panel.property("state")["importError"] == ""
+    panel.done()
+    wait_until(qapp, lambda: _material_file().get("advanced", {}).get("corner") == 4)
+    assert _material_file().get("systemBar") is True, "a shared look must not change this computer's frame"

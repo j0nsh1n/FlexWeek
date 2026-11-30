@@ -4,6 +4,7 @@ nothing in the header overlaps at the smallest window width."""
 
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -12,13 +13,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt  # noqa: E402
+from PySide6.QtGui import QWindow  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from desktop.native.window import WINDOW_MIN_WIDTH, NativeWindow  # noqa: E402
 from desktop.tests.day.support_material_window import material_window, qapp  # noqa: E402, F401
+from desktop.tests.light_app import window  # noqa: E402, F401
 from desktop.tests.material_support import pump, qml, quick_of, show_material  # noqa: E402
+from desktop.tests.window_support import look_file  # noqa: E402
 
 
 def _centre(item: QObject) -> QPoint:
@@ -38,6 +42,15 @@ def _left(item: QObject) -> float:
 
 def _top(item: QObject) -> float:
     return item.mapToScene(QPointF(0, 0)).y()
+
+
+def _rect(item: QObject) -> QRectF:
+    return QRectF(_left(item), _top(item), item.width(), item.height())
+
+
+def _overlap(a: QRectF, b: QRectF) -> bool:
+    """True when the two rectangles share area (touching edges do not count)."""
+    return a.intersected(b).width() > 0.5 and a.intersected(b).height() > 0.5
 
 
 def test_the_three_buttons_are_named_and_do_what_they_say(
@@ -157,36 +170,152 @@ def test_a_long_title_still_leaves_the_tools_whole_at_the_smallest_width(
     material_window.resize(WINDOW_MIN_WIDTH, 800)
     pump(qapp, 40)
     title = qml(root, "materialTitle")
+    title.setProperty("text", "A very long week title that cannot possibly fit beside the tools " * 3)
+    pump(qapp, 40)
+    assert title.property("implicitWidth") > qml(root, "materialTop").width()
     assert title.width() <= qml(root, "materialTop").width()
     assert _left(title) + title.width() <= _left(qml(root, "weekNavCapsule")) + 0.5
 
 
-def test_the_window_buttons_and_the_drag_strip_sit_above_a_sheet(
-    qapp: QApplication, material_window: NativeWindow
+def test_the_window_buttons_and_the_drag_strip_work_above_a_sheet(
+    qapp: QApplication, material_window: NativeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = show_material(qapp, material_window)
-    material_window._material_page.bridge.sheets.openAbout()
+    page = material_window._material_page
+    page.bridge.sheets.openAbout()
     pump(qapp, 40)
-    buttons = qml(root, "materialWindowButtons")
-    assert float(buttons.property("z")) > 40, "above the sheet (30) and the ring screen (40)"
-    assert float(qml(root, "materialDragArea").property("z")) > 40
-    assert qml(root, "materialMinimize").property("enabled") is True
+    assert page.bridge.sheets.property("kind") == "about"
+    seen: list[str] = []
+    monkeypatch.setattr(page, "showMinimized", lambda: seen.append("minimize"))
+    monkeypatch.setattr(page, "showMaximized", lambda: seen.append("maximize"))
+    _click(qapp, material_window, qml(root, "materialMinimize"))
+    assert seen == ["minimize"], "the sheet's scrim must not take the press"
+    _click(qapp, material_window, qml(root, "materialDragArea"), double=True)
+    assert seen == ["minimize", "maximize"]
 
 
-def test_the_resize_edges_cover_the_window_and_go_when_maximized(
-    qapp: QApplication, material_window: NativeWindow
+_EDGE_NAMES = {
+    "resizeTop",
+    "resizeBottom",
+    "resizeLeft",
+    "resizeRight",
+    "resizeTopLeft",
+    "resizeTopRight",
+    "resizeBottomLeft",
+    "resizeBottomRight",
+}
+
+
+def test_the_resize_edges_are_there_and_a_drag_asks_the_system_to_resize_from_that_edge(
+    qapp: QApplication, material_window: NativeWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = show_material(qapp, material_window)
     edges = qml(root, "materialResizeEdges")
-    names = {
-        "resizeTop",
-        "resizeBottom",
-        "resizeLeft",
-        "resizeRight",
-        "resizeTopLeft",
-        "resizeTopRight",
-        "resizeBottomLeft",
-        "resizeBottomRight",
-    }
-    assert names <= {str(z.objectName()) for z in edges.childItems()}
+    assert {str(z.objectName()) for z in edges.childItems()} >= _EDGE_NAMES
     assert edges.property("visible") is True
+    page = material_window._material_page
+    asked: list[Qt.Edge] = []
+    monkeypatch.setattr(page, "startSystemResize", lambda edge: asked.append(edge) or True)
+    quick = quick_of(material_window)
+    for name, wanted, inward in (
+        ("resizeRight", Qt.Edge.RightEdge, QPoint(-2, 0)),
+        ("resizeTopLeft", Qt.Edge.TopEdge | Qt.Edge.LeftEdge, QPoint(2, 2)),
+        ("resizeBottomRight", Qt.Edge.BottomEdge | Qt.Edge.RightEdge, QPoint(-2, -2)),
+    ):
+        asked.clear()
+        start = _centre(qml(root, name))
+        QTest.mousePress(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+        for step in range(1, 12):
+            QTest.mouseMove(quick, start + inward * step)
+            pump(qapp, 2)
+        QTest.mouseRelease(
+            quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start + inward * 12
+        )
+        pump(qapp, 2)
+        assert asked == [wanted], name
+
+
+def test_the_resize_edges_stay_off_the_week_grid_and_drawer_sides(
+    qapp: QApplication, material_window: NativeWindow
+) -> None:
+    root = show_material(qapp, material_window)
+    width = quick_of(material_window).width()
+    zone = qml(root, "resizeRight")
+    for name in ("weekCalendarCard", "homeworkDrawer"):
+        item = qml(root, name)
+        assert _left(item) + item.width() <= width - zone.width(), f"{name} must clear the right zone"
+    bottom = qml(root, "resizeBottom")
+    assert bottom.height() < zone.width(), "the bottom zone is thinner: the grid reaches the bottom edge"
+
+
+def test_a_maximized_window_loses_its_edges_and_outline_and_restores_from_the_button_and_the_strip(
+    qapp: QApplication, material_window: NativeWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = show_material(qapp, material_window)
+    page = material_window._material_page
+    page.showMaximized()
+    pump(qapp, 40)
+    assert page.visibility() == QWindow.Visibility.Maximized
+    assert qml(root, "materialResizeEdges").property("visible") is False
+    assert qml(root, "materialFrameOutline").property("visible") is False
+    middle = qml(root, "materialMaximize")
+    assert str(middle.property("accessName")) == "Restore"
+    assert str(middle.property("icon")) == "filter_none"
+
+    seen: list[str] = []
+    monkeypatch.setattr(page, "showNormal", lambda: seen.append("normal"))
+    _click(qapp, material_window, middle)
+    assert seen == ["normal"]
+    _click(qapp, material_window, qml(root, "materialDragArea"), double=True)
+    assert seen == ["normal", "normal"], "a double click on the strip restores a maximized window"
+    monkeypatch.undo()
+    page.showNormal()
+    pump(qapp, 40)
+    assert qml(root, "materialResizeEdges").property("visible") is True
+    assert str(qml(root, "materialMaximize").property("accessName")) == "Maximize"
+
+
+def test_the_slim_strip_on_focus_keeps_back_and_the_buttons_apart_and_back_works(
+    qapp: QApplication, material_window: NativeWindow
+) -> None:
+    root = show_material(qapp, material_window)
+    material_window._open_focus_screen()
+    pump(qapp, 40)
+    focus = material_window._material_page.bridge.focus
+    assert focus.open
+    assert root.property("slimBar") is True
+    strip, buttons, back = (qml(root, n) for n in ("materialDragArea", "materialWindowButtons", "focusBack"))
+    assert strip.property("visible") is True and buttons.property("visible") is True
+    assert _top(buttons) >= 0 and _top(buttons) + buttons.height() <= 40
+    assert not _overlap(_rect(back), _rect(strip)), "a press on Back must never start a window move"
+    assert not _overlap(_rect(back), _rect(buttons))
+    _click(qapp, material_window, back)
+    assert not focus.open, "Back still works"
+
+
+def test_with_the_system_bar_the_header_is_todays_layout(qapp: QApplication, window: NativeWindow) -> None:
+    look_file().parent.mkdir(parents=True, exist_ok=True)
+    look_file().write_text(json.dumps({"material": {"systemBar": True}}), encoding="utf-8")
+    try:
+        root = show_material(qapp, window)
+        window.resize(850, 800)
+        pump(qapp, 40)
+        _check_the_system_bar_layout(root)
+    finally:
+        look_file().unlink(missing_ok=True)
+
+
+def _check_the_system_bar_layout(root: QObject) -> None:
+    assert root.property("ownBar") is False
+    assert qml(root, "materialClockPill").property("visible") is True, "the clock stays above 800 px"
+    for name in ("materialWindowButtons", "materialDragArea", "materialResizeEdges", "materialFrameOutline"):
+        assert qml(root, name).property("visible") is False, name
+    assert qml(root, "materialLogo").height() == 0
+    rail, fab = qml(root, "materialRail"), qml(root, "materialFab")
+    assert _top(fab) == _top(rail) + 12, "the + is at the top of the rail"
+    title, tools = qml(root, "materialTitle"), qml(root, "materialMore").parentItem()
+    assert _left(title) + title.width() + 12 == pytest.approx(_left(tools)), "the title reaches the tools"
+    right_of_tools = _left(tools) + tools.width()
+    assert right_of_tools == pytest.approx(
+        _left(qml(root, "materialTop")) + qml(root, "materialTop").width() - 12
+    )
