@@ -28,6 +28,37 @@ Item {
     // The notice's own visible is false while this host is hidden, so the host reads the text instead.
     visible: active || (sheets !== null && sheets.notice !== "")
 
+    // The Edit sheet opens on the first click of a double-click on a block, so the second click lands on what
+    // the sheet put under that spot. This one area lives as long as the window: a block (which the screen may
+    // rebuild at any time) only tells it where it was clicked.
+    function holdAt(scenePoint) {
+        var spot = root.mapFromItem(null, scenePoint.x, scenePoint.y)
+        var reach = Application.styleHints.mouseDoubleClickDistance
+        guard.x = spot.x - reach
+        guard.y = spot.y - reach
+        guard.width = 2 * reach
+        guard.height = 2 * reach
+        guard.openedKind = ""
+        guard.armed = true
+        guardTimer.restart()
+    }
+
+    MouseArea {
+        id: guard
+        property bool armed: false
+        // The kind of the sheet this hold was set for; any other sheet opening, or this one closing, ends it.
+        property string openedKind: ""
+        z: 100000
+        enabled: armed && root.kind !== ""
+        // Qt's own double-click test is per axis, so the area is a square, not a circle.
+        onPressed: (mouse) => mouse.accepted = true
+        Timer {
+            id: guardTimer
+            interval: Application.styleHints.mouseDoubleClickInterval
+            onTriggered: guard.armed = false
+        }
+    }
+
     function inside(item) {
         while (item) {
             if (item === root)
@@ -89,7 +120,15 @@ Item {
         }
     }
     // The Loader builds the new sheet in this same change, so look for it a turn later.
-    onKindChanged: Qt.callLater(function () { if (root.kind !== "" && loader.item) loader.item.focusFirst() })
+    onKindChanged: {
+        if (guard.armed) {
+            if (kind === "" || (guard.openedKind !== "" && kind !== guard.openedKind))
+                guard.armed = false
+            else if (guard.openedKind === "")
+                guard.openedKind = kind
+        }
+        Qt.callLater(function () { if (root.kind !== "" && loader.item) loader.item.focusFirst() })
+    }
     onMenuChanged: if (menu) remember()
 
     Connections {

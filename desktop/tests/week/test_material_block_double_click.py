@@ -18,6 +18,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from desktop.native.window import NativeWindow  # noqa: E402
@@ -235,5 +236,75 @@ def test_a_sheet_closed_at_once_lets_the_same_spot_open_the_block_again(
     assert sheets.kind == ""
     QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
     wait_until(qapp, lambda: sheets.kind == "block")
+    sheets.forceClose()
+    pump(qapp)
+
+
+def double_click_interval() -> int:
+    return QGuiApplication.styleHints().mouseDoubleClickInterval()
+
+
+def test_a_sheet_closed_and_another_opened_inside_the_interval_is_not_held(
+    qapp, window: NativeWindow
+) -> None:
+    """Click block A, Esc, then open block B at once from elsewhere: a press at A's spot is a normal click on
+    B's sheet, because the hold ended when A's sheet closed."""
+    _block, spot = under_a_control(qapp, window, "week", "blockCancel")
+    sheets = bridge(window).sheets
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    QTest.keyClick(quick_of(window), Qt.Key.Key_Escape)
+    wait_until(qapp, lambda: sheets.kind == "")
+    sheets.editBlock("club", 4)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    pump(qapp, 40)
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "", what="Cancel on the second sheet did not respond")
+
+
+def test_rows_rebuilt_while_the_sheet_is_open_leave_no_dead_spot(qapp, window: NativeWindow) -> None:
+    """Rebuilding the blocks (a save, a sync) destroys the block that was clicked; its spot must open the
+    block again once the interval is over."""
+    _block, spot = under_a_control(qapp, window, "week", "blockCancel")
+    sheets = bridge(window).sheets
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    window.session.add_block(
+        {
+            "id": "other",
+            "title": "Other",
+            "kind": "locked",
+            "category": "extra",
+            "start": "08:00",
+            "duration_min": 60,
+            "days": [1],
+        }
+    )
+    window.session.save()
+    settled(qapp, window)
+    pump(qapp, 40)
+    sheets.forceClose()
+    pump(qapp)
+    assert sheets.kind == ""
+    QTest.qWait(double_click_interval() + 150)
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block", what="the press at the old spot did not reach the block")
+    sheets.forceClose()
+    pump(qapp)
+
+
+def test_a_second_press_off_on_both_axes_inside_qts_square_is_still_stopped(
+    qapp, window: NativeWindow
+) -> None:
+    """Qt's double-click check is per axis, so a press that is `reach - 1` off in x and in y still counts."""
+    _block, spot = under_a_control(qapp, window, "week", "blockCancel")
+    sheets = bridge(window).sheets
+    reach = QGuiApplication.styleHints().mouseDoubleClickDistance()
+    assert reach >= 2
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, spot)
+    wait_until(qapp, lambda: sheets.kind == "block")
+    QTest.mouseClick(quick_of(window), LEFT, NO_MODIFIER, QPoint(spot.x() + reach - 1, spot.y() + reach - 1))
+    pump(qapp, 40)
+    assert sheets.kind == "block", "a press inside the square reached Cancel"
     sheets.forceClose()
     pump(qapp)

@@ -266,56 +266,15 @@ Item {
         }
     }
     // The Edit sheet opens on the first click of a double-click, so the second click would land on whatever
-    // the sheet then has under that spot: its scrim, Cancel, Delete, a day chip. For one double-click
-    // interval, a press next to the opening click goes nowhere; a press anywhere else is a normal click.
-    // The hold is only as big as that spot and switches itself off the moment its sheet closes, so the
-    // same spot opens the block again; it never covers the rest of the window.
+    // the sheet then has under that spot. The shell's one guard (SheetHost.holdAt) takes that press.
     function holdSecondClick(spot) {
-        var host = cell.Window.window ? cell.Window.window.contentItem : null
-        if (host)
-            doubleClickHold.createObject(host, { spotX: spot.x, spotY: spot.y, sheetHost: findSheetHost(host) })
-    }
-    function findSheetHost(item) {
-        if (!item)
-            return null
-        if (item.objectName === "sheetHost")
-            return item
-        for (var index = 0; index < item.children.length; index++) {
-            var found = findSheetHost(item.children[index])
-            if (found)
-                return found
+        var shell = null
+        for (var item = cell.parent; item && !shell; item = item.parent) {
+            if (item.objectName === "materialShell")
+                shell = item
         }
-        return null
-    }
-    Component {
-        id: doubleClickHold
-        MouseArea {
-            id: hold
-            property real spotX: 0
-            property real spotY: 0
-            property var sheetHost: null
-            property bool expired: false
-            readonly property real reach: Application.styleHints.mouseDoubleClickDistance
-            x: spotX - reach
-            y: spotY - reach
-            width: 2 * reach
-            height: 2 * reach
-            z: 100000
-            // destroy() only queues the deletion, so the hold must stop taking presses on its own: when the
-            // sheet is closed (it starts closed, before the click opens it) and once the interval is over.
-            enabled: !expired && (sheetHost === null || sheetHost.kind !== "")
-            onPressed: (mouse) => {
-                mouse.accepted = Math.hypot(mouse.x - hold.reach, mouse.y - hold.reach) <= hold.reach
-            }
-            Timer {
-                running: true
-                interval: Application.styleHints.mouseDoubleClickInterval
-                onTriggered: {
-                    hold.expired = true
-                    hold.destroy()
-                }
-            }
-        }
+        if (shell)
+            shell.holdAt(spot)
     }
     TapHandler {
         acceptedButtons: Qt.RightButton
