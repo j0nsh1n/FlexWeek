@@ -30,6 +30,7 @@ SheetFrame {
         // Left: Option B+C tinted version summary panel + green data-safety strip
         Rectangle {
             id: summaryCard
+            objectName: "updateSummary"
             width: bodyGrid.leftW
             implicitHeight: summaryCol.implicitHeight + 32
             height: root.twoCol ? Math.max(implicitHeight, rightCol.implicitHeight) : implicitHeight
@@ -62,6 +63,9 @@ SheetFrame {
                         }
                     }
                     Column {
+                        // A developer build's version is long ("1.5.0.202611280639 (0c87be1)"): it wraps
+                        // inside the card instead of running past its edge.
+                        width: summaryCol.width - 56
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         Text {
@@ -73,15 +77,25 @@ SheetFrame {
                             font.letterSpacing: 0.9
                         }
                         Text {
+                            objectName: "updateVersion"
+                            width: parent.width
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             text: root.f.version ? "Version " + root.f.version : "Update ready"
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
                             color: pal.inkPrimaryContainer
                             font.family: M3Font.heading
                             font.pixelSize: M3Font.px(18)
                             font.weight: 700
                         }
                         Text {
+                            objectName: "updateCurrent"
+                            width: parent.width
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             visible: !!(root.f.current && root.f.current !== "")
                             text: "Current: " + (root.f.current || "")
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
                             color: pal.inkPrimaryContainer
                             opacity: 0.8
                             font.family: M3Font.family

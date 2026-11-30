@@ -22,6 +22,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     QUrl,
+    Signal,
 )
 from PySide6.QtGui import (
     QCloseEvent,
@@ -83,7 +84,7 @@ from desktop.native.update import (
     sanitize_updates,
 )
 from desktop.native.updater import Updater, apply_update
-from desktop.native.version import VERSION
+from desktop.native.version import VERSION, window_title
 from desktop.native.weekmodel import (
     set_clock_24h,
 )
@@ -136,6 +137,8 @@ class NativeWindow(QObject):
     object owns it, answers for it (show, hide, close, size) and keeps what the app does around it.
     The draw-error page is a separate small window until it gets its own page."""
 
+    ui_work = Signal(object)
+
     def __init__(
         self,
         database: str | Path,
@@ -153,7 +156,8 @@ class NativeWindow(QObject):
             # quits (quit_app, a real close), never Qt's "last window closed".
             application.setQuitOnLastWindowClosed(False)
         # Where the window is, until the Material window exists to hold it.
-        self._title = "FlexWeek"
+        self.ui_work.connect(self._run_ui_work, Qt.ConnectionType.QueuedConnection)
+        self._title = window_title()
         self._size = QSize(*WINDOW_SIZE)
         self._min_width = WINDOW_MIN_WIDTH
         # show() has been asked for and hide() has not; the faces below follow it.
@@ -1119,6 +1123,30 @@ class NativeWindow(QObject):
         if page is None or not self._material_owns():
             return None
         return page.bridge
+
+    def run_on_ui(self, run) -> None:
+        """Runs `run` on the UI thread, from any thread: the way an error raised on a worker is told. Nothing
+        is queued once the window has shut down."""
+        if self._shut_down:
+            return
+        self.ui_work.emit(run)
+
+    def _run_ui_work(self, run) -> None:
+        if self._shut_down:
+            return
+        run()
+
+    def tell_problem(self, words: str) -> None:
+        """An error nobody expected, said on the snackbar of the screen in front of the student."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            self._say_in_snack(snack, words)
+
+    def tell_save_problem(self, words: str) -> None:
+        """A save that failed, said on the open sheet's own notice bar: the sheet covers the snackbar."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            snack.sheets._say(words)
 
     def _say_in_snack(self, snack, message: str) -> None:
         """The same notice is not said twice, and Plan finding nothing new

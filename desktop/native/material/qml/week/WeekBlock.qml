@@ -257,7 +257,25 @@ Item {
 
     HoverHandler { enabled: cell.canOpen; cursorShape: Qt.PointingHandCursor }
     // A block can lie over another: the one on top takes the tap, so the one under it does not open too.
-    TapHandler { enabled: cell.canOpen; gesturePolicy: TapHandler.WithinBounds; onTapped: cell.opened() }
+    TapHandler {
+        enabled: cell.canOpen
+        gesturePolicy: TapHandler.WithinBounds
+        onTapped: (point) => {
+            cell.opened()
+            cell.holdSecondClick(point.scenePosition)
+        }
+    }
+    // The Edit sheet opens on the first click of a double-click, so the second click would land on whatever
+    // the sheet then has under that spot. The shell's one guard (SheetHost.holdAt) takes that press.
+    function holdSecondClick(spot) {
+        var shell = null
+        for (var item = cell.parent; item && !shell; item = item.parent) {
+            if (item.objectName === "materialShell")
+                shell = item
+        }
+        if (shell)
+            shell.holdAt(spot)
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
         enabled: cell.canOpen

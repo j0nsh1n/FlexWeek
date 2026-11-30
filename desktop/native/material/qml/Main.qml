@@ -198,6 +198,8 @@ Item {
     }
 
     readonly property bool sheetOpen: sheetHost.active
+    // A block tells the shell where it was clicked, so the second click of a double-click goes nowhere.
+    function holdAt(scenePoint) { sheetHost.holdAt(scenePoint) }
     onSheetOpenChanged: {
         if (sheetOpen)
             return
