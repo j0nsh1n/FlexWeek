@@ -287,23 +287,29 @@ def test_edit_homework_shows_the_minutes_focused_of_the_estimate(
     assert sheets.form["focusedLine"] == ""
 
 
-def _notes_sit_as_room_allows(root) -> tuple[float, float]:
+def _prop(item, name: str) -> float:
+    return float(item.property(name))
+
+
+def _assert_beside(root) -> None:
     length = find_named(root, "homeworkEstimateNote")
     focused = find_named(root, "homeworkFocusedLine")
     notes = find_named(root, "homeworkNotes")
     quick = find_named(root, "homeworkQuick")
-    side_by_side = float(length.property("width")) + float(focused.property("width")) + 16 <= float(
-        notes.property("width")
-    )
-    if side_by_side:
-        assert float(focused.property("y")) == float(length.property("y"))
-        assert float(focused.property("x")) >= float(length.property("x")) + float(length.property("width"))
-    else:
-        assert float(focused.property("y")) >= float(length.property("y")) + float(length.property("height"))
-    assert float(quick.property("y")) >= float(notes.property("y")) + float(notes.property("height"))
-    room = float(notes.property("width"))
-    assert float(focused.property("x")) + float(focused.property("width")) <= room + 1
-    return room, float(length.property("width")) + float(focused.property("width"))
+    assert _prop(focused, "y") == _prop(length, "y")
+    assert _prop(focused, "x") >= _prop(length, "x") + _prop(length, "width")
+    assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
+    assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
+
+
+def _assert_under(root) -> None:
+    length = find_named(root, "homeworkEstimateNote")
+    focused = find_named(root, "homeworkFocusedLine")
+    notes = find_named(root, "homeworkNotes")
+    quick = find_named(root, "homeworkQuick")
+    assert _prop(focused, "y") >= _prop(length, "y") + _prop(length, "height")
+    assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
+    assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
 
 
 def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_narrow(
@@ -314,21 +320,43 @@ def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_na
     shell.session.assignments["essay"]["focus_minutes"] = 25
     sheets.editHomework("essay")
     pump(qapp)
-    room, needed = _notes_sit_as_room_allows(root)
-    assert needed + 16 <= room, "a desktop-wide sheet has room for both notes in one row"
+    length = find_named(root, "homeworkEstimateNote")
+    focused = find_named(root, "homeworkFocusedLine")
+    notes = find_named(root, "homeworkNotes")
+    both = _prop(length, "width") + 16 + _prop(focused, "width")
+    assert both <= _prop(notes, "width"), "a desktop-wide sheet has room for both notes in one row"
+    _assert_beside(root)
+
+    # Squeeze the row to less than the two notes plus the gap but more than the wider note, so only the
+    # wrapped layout can place both inside it.
+    notes.setProperty("width", max(_prop(length, "width"), _prop(focused, "width")) + 4)
+    pump(qapp)
+    assert _prop(notes, "width") < both
+    _assert_under(root)
     sheets.forceClose()
     pump(qapp)
 
+
+def test_the_focused_line_still_fits_the_row_at_480_px_with_larger_text(
+    qapp: QApplication, shell: NativeWindow, sheets
+) -> None:
+    root = shell._material_page.root
+    settings = shell._material_page.bridge._settings_bridge
+    shell.session.assignments["essay"]["estimate_min"] = 60
+    shell.session.assignments["essay"]["focus_minutes"] = 25
     shell.setMinimumWidth(360)
     shell.resize(480, 800)
-    shell._material_page.bridge._settings_bridge.setTextSize("larger")
+    settings.setTextSize("larger")
     pump(qapp)
     try:
         sheets.editHomework("essay")
         pump(qapp)
-        _notes_sit_as_room_allows(root)
+        notes = find_named(root, "homeworkNotes")
+        focused = find_named(root, "homeworkFocusedLine")
+        assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
         sheets.forceClose()
     finally:
+        settings.setTextSize("normal")
         shell.setMinimumWidth(WINDOW_MIN_WIDTH)
         shell.resize(1280, 800)
         pump(qapp)
@@ -338,8 +366,13 @@ def test_the_notes_row_takes_no_space_while_both_notes_are_empty(
     qapp: QApplication, shell: NativeWindow, sheets
 ) -> None:
     root = shell._material_page.root
-    sheets.openHomework()
+    shell.session.assignments["essay"]["focus_minutes"] = 0
+    sheets.editHomework("essay")
     sheets.setText("estimate", "")
     pump(qapp)
+    estimate = find_named(root, "homeworkEstimate")
+    assert estimate.property("visible") is True, "the How long section must be showing"
     assert find_named(root, "homeworkNotes").property("visible") is False
+    quick = find_named(root, "homeworkQuick")
+    assert _prop(quick, "y") == _prop(estimate, "y") + _prop(estimate, "height") + 12
     sheets.forceClose()
