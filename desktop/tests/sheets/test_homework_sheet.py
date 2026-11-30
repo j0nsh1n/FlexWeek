@@ -297,7 +297,7 @@ def _assert_beside(root) -> None:
     notes = find_named(root, "homeworkNotes")
     quick = find_named(root, "homeworkQuick")
     assert _prop(focused, "y") == _prop(length, "y")
-    assert _prop(focused, "x") >= _prop(length, "x") + _prop(length, "width")
+    assert _prop(focused, "x") - (_prop(length, "x") + _prop(length, "width")) == 16
     assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
     assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
 
@@ -307,7 +307,7 @@ def _assert_under(root) -> None:
     focused = find_named(root, "homeworkFocusedLine")
     notes = find_named(root, "homeworkNotes")
     quick = find_named(root, "homeworkQuick")
-    assert _prop(focused, "y") >= _prop(length, "y") + _prop(length, "height")
+    assert _prop(focused, "y") - (_prop(length, "y") + _prop(length, "height")) == 4
     assert _prop(focused, "x") + _prop(focused, "width") <= _prop(notes, "width") + 1
     assert _prop(quick, "y") >= _prop(notes, "y") + _prop(notes, "height")
 

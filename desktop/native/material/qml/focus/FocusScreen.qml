@@ -283,7 +283,7 @@ FocusScope {
                 kind: "filled"
                 icon: root.focusBridge && root.focusBridge.running ? "pause" : "play_arrow"
                 text: root.focusBridge ? root.focusBridge.pauseText : "Pause"
-                Layout.preferredWidth: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + 48
+                Layout.preferredWidth: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + pause.padH * 2
                 onClicked: root.focusBridge.togglePause()
             }
 

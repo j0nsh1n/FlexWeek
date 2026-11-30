@@ -238,3 +238,20 @@ def test_the_pause_button_keeps_its_width_when_it_turns_into_resume(
         pump(qapp)
         assert str(pause.property("text")) != "Pause"
         assert float(pause.property("width")) == running_width
+
+
+def test_the_pause_button_is_no_wider_than_its_widest_label_needs(
+    qapp: QApplication, material_focus_window: NativeWindow
+) -> None:
+    window = material_focus_window
+    root, focus = _open_focus(qapp, window)
+    with rules(window, timer_work_min=2):
+        assert window.session.start_quick_focus() is True
+        pump(qapp)
+        pause = qml(root, "focusPause")
+        focus.togglePause()
+        pump(qapp)
+        # Resume is the longer label; the button's own width is label + icon + its padding, so a wider
+        # button means the screen pads more than the button does.
+        assert str(pause.property("text")) == "Resume"
+        assert float(pause.property("width")) == float(pause.property("implicitWidth"))
