@@ -733,6 +733,19 @@ fn the_window_bar_shows_a_short_version() {
         window_title("1.5.0.202611290759", -480),
         "FlexWeek 1.5.0 (dev, 28 Nov)"
     );
+    // The widest offsets: UTC-12 and UTC+14, forward over a month end and back over a year start.
+    assert_eq!(
+        window_title("1.5.0.202611301100", 840),
+        "FlexWeek 1.5.0 (dev, 1 Dec)"
+    );
+    assert_eq!(
+        window_title("2.0.0.202701011130", -720),
+        "FlexWeek 2.0.0 (dev, 31 Dec)"
+    );
+    assert_eq!(
+        window_title("2.0.0.202701011200", -720),
+        "FlexWeek 2.0.0 (dev, 1 Jan)"
+    );
     // Anything that is not a release or a stamped build is shown as it is.
     for odd in [
         "1.5.0.20261128",
