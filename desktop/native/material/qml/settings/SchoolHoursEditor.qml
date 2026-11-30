@@ -18,13 +18,13 @@ Item {
     implicitHeight: col.implicitHeight + 32
     height: implicitHeight
 
-    M3Palette { id: palette; theme: root.theme }
+    M3Palette { id: m3; theme: root.theme }
 
     Rectangle {
         visible: root.showDivider
         width: parent.width
         height: root.highContrast ? 1.5 : 1
-        color: root.highContrast ? palette.outline : palette.outlineVariant
+        color: root.highContrast ? m3.outline : m3.outlineVariant
     }
     Column {
         id: col
@@ -35,7 +35,7 @@ Item {
         Text {
             width: parent.width
             text: root.st.schoolNote || ""
-            color: palette.inkMuted
+            color: m3.inkMuted
             font.family: M3Font.family
             font.pixelSize: M3Font.px(14)
             wrapMode: Text.WordWrap
@@ -45,7 +45,7 @@ Item {
             visible: (root.st.thisWeek || "") !== ""
             width: parent.width
             text: root.st.thisWeek || ""
-            color: palette.inkMuted
+            color: m3.inkMuted
             font.family: M3Font.family
             font.pixelSize: M3Font.px(14)
             wrapMode: Text.WordWrap
@@ -72,7 +72,7 @@ Item {
                 density: root.density
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
-                ground: palette.surfaceContainerLow
+                ground: m3.surfaceContainerLow
                 label: "Starts"
                 accessName: "School starts"
                 text: root.st.schoolStart || ""
@@ -85,7 +85,7 @@ Item {
                 density: root.density
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
-                ground: palette.surfaceContainerLow
+                ground: m3.surfaceContainerLow
                 label: "Ends"
                 accessName: "School ends"
                 text: root.st.schoolEnd || ""
@@ -97,7 +97,7 @@ Item {
             visible: !(root.st.schoolDays || []).length
             width: parent.width
             text: root.st.noSchoolDays || ""
-            color: palette.inkMuted
+            color: m3.inkMuted
             font.family: M3Font.family
             font.pixelSize: M3Font.px(14)
             wrapMode: Text.WordWrap
@@ -107,7 +107,7 @@ Item {
             visible: (root.st.schoolError || "") !== ""
             width: parent.width
             text: root.st.schoolError || ""
-            color: palette.error
+            color: m3.error
             font.family: M3Font.family
             font.pixelSize: M3Font.px(14)
             wrapMode: Text.WordWrap

@@ -18,6 +18,10 @@ FocusScope {
     property bool secret: false
     property bool revealed: false
     property bool compact: false
+    // Lines of support text to keep room for even when none shows, so a problem appearing under the
+    // field does not push what is below it down. 0 (off) by default; the sign-in cards ask for two,
+    // which holds their longest wrong-answer sentence at the card's width.
+    property int reserveLines: 0
     property color ground: palette.surfaceContainerLow
     property string accessName: ""
     property int inputMethodHints: Qt.ImhNone
@@ -33,7 +37,9 @@ FocusScope {
     readonly property int boxHeight: compact ? 44 : 56
 
     implicitWidth: 280
-    implicitHeight: boxHeight + 8 + (support.visible ? support.implicitHeight + 4 : 0)
+    readonly property real supportHeight: Math.max(reserveLines * supportRuler.implicitHeight,
+                                                    support.visible ? support.implicitHeight : 0)
+    implicitHeight: boxHeight + 8 + (supportHeight > 0 ? supportHeight + 4 : 0)
     height: implicitHeight
     onActiveFocusChanged: {
         if (activeFocus && !input.activeFocus)
@@ -133,6 +139,16 @@ FocusScope {
         text: root.revealed ? "Hide" : "Show"
         accessName: root.revealed ? "Hide password" : "Show password"
         onClicked: root.revealed = !root.revealed
+    }
+    // Measures one line of support text with the support text's own font, so the reserved room equals
+    // the height of that many lines exactly.
+    Text {
+        id: supportRuler
+        visible: false
+        text: "Ag"
+        font.family: M3Font.family
+        font.pixelSize: M3Font.px(12)
+        font.weight: 400
     }
     Text {
         id: support
