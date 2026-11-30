@@ -360,6 +360,10 @@ impl AccountAuthViewHandle {
         guard(|| Ok(self.locked()?.status_line().to_string()))
     }
 
+    fn status_is_error(&self) -> PyResult<bool> {
+        guard(|| Ok(self.locked()?.status_is_error()))
+    }
+
     fn why_visible(&self) -> PyResult<bool> {
         guard(|| Ok(self.locked()?.why_visible()))
     }

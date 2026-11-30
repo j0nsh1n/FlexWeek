@@ -643,3 +643,113 @@ fn clear_feedback_drops_status_and_field_errors_and_reports_change() {
     assert_eq!(state.recovery_problem_text(), "");
     assert!(!state.clear_feedback());
 }
+
+#[test]
+fn the_sign_in_screen_opens_with_keep_me_signed_in_ticked() {
+    let mut state = AuthState::new(false, false, true);
+    assert!(state.keep_signed_in());
+    state.set_keep_signed_in(false);
+    state.show_sign_in(true);
+    assert!(
+        state.keep_signed_in(),
+        "a fresh, cleared sign-in card starts ticked"
+    );
+}
+
+#[test]
+fn an_untick_carries_over_to_every_form_until_the_screen_closes() {
+    // J42 pick (2026-11-29): once unticked, the box stays unticked on all three forms.
+    for from in ["sign-in", "create", "reset"] {
+        for to in ["sign-in", "create", "reset"] {
+            let mut state = AuthState::new(false, false, true);
+            go_to(&mut state, from);
+            state.set_keep_signed_in(false);
+            go_to(&mut state, to);
+            assert!(!state.keep_signed_in(), "{from} -> {to} keeps the untick");
+            go_to(&mut state, from);
+            assert!(!state.keep_signed_in(), "{from} -> {to} -> {from}");
+        }
+    }
+}
+
+#[test]
+fn unticking_then_submitting_on_any_form_does_not_keep_the_session() {
+    for form in ["sign-in", "create", "reset"] {
+        let mut state = AuthState::new(false, false, true);
+        go_to(&mut state, form);
+        state.set_keep_signed_in(false);
+        go_to(&mut state, form);
+        state.set_username("student_one".into());
+        state.set_password("a-long-test-password".into());
+        state.set_recovery_code("abcd-efgh".into());
+        state.set_new_password("a-long-test-password".into());
+        let action = state.submit().expect("submit");
+        assert_ne!(
+            action,
+            SubmitAction::Problem,
+            "{form}: the form is filled in"
+        );
+        assert!(
+            !state.keep_signed_in(),
+            "{form}: submitted unticked, not kept"
+        );
+    }
+}
+
+fn go_to(state: &mut AuthState, form: &str) {
+    match form {
+        "sign-in" => state.show_sign_in(false),
+        "create" => state.show_create(),
+        _ => state.show_reset(),
+    }
+}
+
+#[test]
+fn only_a_problem_in_the_status_line_counts_as_an_error() {
+    let mut state = AuthState::new(false, false, true);
+    assert!(!state.status_is_error(), "an empty line is not an error");
+
+    state.on_status("Signing in\u{2026}");
+    assert!(!state.status_is_error(), "progress is not an error");
+
+    state.on_status("Signed out.");
+    assert!(!state.status_is_error(), "Signed out. is a notice");
+
+    state.on_status(SESSION_ENDED);
+    assert!(!state.status_is_error(), "an ended session is a notice");
+
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        state.status_is_error(),
+        "a sign-in the service refused without a reason is a failed sign-in, an error"
+    );
+
+    state.show_problem("Could not reach the server.");
+    assert!(
+        state.status_is_error(),
+        "an unclassified failure is an error"
+    );
+
+    state.on_status("");
+    assert!(!state.status_is_error());
+}
+
+#[test]
+fn asking_to_sign_in_again_after_a_kept_session_failed_is_a_notice() {
+    let mut state = AuthState::new(false, true, true);
+    assert_eq!(state.phase(), "opening");
+
+    assert!(state.on_resume_failed());
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        !state.status_is_error(),
+        "the kept session ending is news, not a mistake of the student's"
+    );
+
+    state.on_status("Signing in\u{2026}");
+    state.on_status(SIGN_IN_AGAIN);
+    assert!(
+        state.status_is_error(),
+        "the same words after the student pressed Sign in are a failed sign-in"
+    );
+}

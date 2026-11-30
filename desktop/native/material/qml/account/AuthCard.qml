@@ -133,6 +133,7 @@ FocusScope {
                     id: username
                     objectName: "username"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     theme: root.theme
                     density: root.density
                     reduceMotion: root.reduceMotion
@@ -151,6 +152,7 @@ FocusScope {
                     id: password
                     objectName: "password"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: !root.reset
                     theme: root.theme
                     density: root.density
@@ -166,24 +168,34 @@ FocusScope {
                     onSubmitted: bridge.submit()
                 }
 
-                // Why the wrong-password line does not say which of the two was wrong.
-                Button {
-                    objectName: "authWhy"
-                    visible: bridge && bridge.whyVisible && !root.reset
-                    Layout.alignment: Qt.AlignLeft
-                    theme: root.theme
-                    density: root.density
-                    reduceMotion: root.reduceMotion
-                    highContrast: root.highContrast
-                    kind: "text"
-                    text: bridge ? bridge.whyLink : ""
-                    onClicked: bridge.explainWhy()
+                // Why the wrong-password line does not say which of the two was wrong. Its room is kept
+                // whether or not the link shows, so a wrong answer does not push Keep me signed in and
+                // the button down.
+                Item {
+                    objectName: "authWhySlot"
+                    Layout.fillWidth: true
+                    visible: !root.reset
+                    Layout.preferredHeight: whyLink.implicitHeight
+                    Button {
+                        id: whyLink
+                        objectName: "authWhy"
+                        visible: bridge && bridge.whyVisible
+                        anchors.left: parent.left
+                        theme: root.theme
+                        density: root.density
+                        reduceMotion: root.reduceMotion
+                        highContrast: root.highContrast
+                        kind: "text"
+                        text: bridge ? bridge.whyLink : ""
+                        onClicked: bridge.explainWhy()
+                    }
                 }
 
                 AccountField {
                     id: recoveryCode
                     objectName: "recoveryCode"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: root.reset
                     theme: root.theme
                     density: root.density
@@ -201,6 +213,7 @@ FocusScope {
                     id: recoverPassword
                     objectName: "recoverPassword"
                     Layout.fillWidth: true
+                    reserveLines: 2
                     visible: root.reset
                     theme: root.theme
                     density: root.density
@@ -218,6 +231,13 @@ FocusScope {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
+                    // A binding, not an assignment: toggling the switch overwrites a plain `checked:`
+                    // and the next form would then keep showing the old answer.
+                    Binding {
+                        target: keep
+                        property: "checked"
+                        value: bridge ? bridge.keepSignedIn : true
+                    }
                     Switch {
                         id: keep
                         objectName: "keepSignedIn"
@@ -225,7 +245,6 @@ FocusScope {
                         density: root.density
                         reduceMotion: root.reduceMotion
                         highContrast: root.highContrast
-                        checked: bridge ? bridge.keepSignedIn : true
                         accessName: "Keep me signed in on this computer"
                         onToggled: (on) => bridge.setKeepSignedIn(on)
                     }
@@ -244,18 +263,33 @@ FocusScope {
                     }
                 }
 
-                Text {
-                    objectName: "authStatus"
+                // Always one line tall at the current text size, so a message appearing does not move
+                // Keep me signed in or Sign in under the pointer. It grows only when an error wraps.
+                Item {
+                    id: statusSlot
+                    objectName: "authStatusSlot"
                     Layout.fillWidth: true
-                    visible: text !== ""
-                    horizontalAlignment: Text.AlignHCenter
-                    text: bridge ? bridge.statusLine : ""
-                    wrapMode: Text.WordWrap
-                    color: palette.inkMuted
-                    font.family: M3Font.family
-                    font.pixelSize: M3Font.px(14)
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
+                    Layout.preferredHeight: Math.max(statusMetrics.height, status.implicitHeight)
+                    Layout.bottomMargin: -8
+                    FontMetrics {
+                        id: statusMetrics
+                        font.family: M3Font.family
+                        font.pixelSize: M3Font.px(14)
+                    }
+                    Text {
+                        id: status
+                        objectName: "authStatus"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        horizontalAlignment: Text.AlignHCenter
+                        text: bridge ? bridge.statusLine : ""
+                        wrapMode: Text.WordWrap
+                        color: bridge && bridge.statusIsError ? palette.error : palette.inkMuted
+                        font.family: M3Font.family
+                        font.pixelSize: M3Font.px(14)
+                        Accessible.role: bridge && bridge.statusIsError ? Accessible.AlertMessage : Accessible.StaticText
+                        Accessible.name: text
+                    }
                 }
 
                 Button {

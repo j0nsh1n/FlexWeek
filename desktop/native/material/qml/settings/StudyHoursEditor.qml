@@ -19,7 +19,7 @@ Item {
     implicitHeight: col.implicitHeight + 32
     height: implicitHeight
 
-    M3Palette { id: palette; theme: root.theme }
+    M3Palette { id: m3; theme: root.theme }
 
     component Sub: Text {
         M3Palette { id: pal; theme: Ui.theme }
@@ -42,7 +42,7 @@ Item {
         visible: root.showDivider
         width: parent.width
         height: root.highContrast ? 1.5 : 1
-        color: root.highContrast ? palette.outline : palette.outlineVariant
+        color: root.highContrast ? m3.outline : m3.outlineVariant
     }
     Column {
         id: col
@@ -90,15 +90,16 @@ Item {
             model: root.st.workWindows || []
             delegate: Rectangle {
                 id: win
+                objectName: "workWindowCard" + index
                 required property var modelData
                 required property int index
                 width: col.width
                 implicitHeight: inner.implicitHeight + 32
                 height: implicitHeight
-                radius: 16
-                color: palette.surfaceContainerLow
+                radius: m3.cornerFor(12)
+                color: m3.cardSurface
                 border.width: root.highContrast ? 1.5 : 1
-                border.color: palette.outlineVariant
+                border.color: m3.outlineVariant
                 Column {
                     id: inner
                     x: 16
@@ -127,7 +128,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "From"
                             accessName: "Study hours start"
                             text: win.modelData.start
@@ -140,7 +141,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "To"
                             accessName: "Study hours end"
                             text: win.modelData.end
@@ -153,7 +154,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "Only for (optional)"
                             accessName: "Only for this subject"
                             text: win.modelData.subject
@@ -200,10 +201,10 @@ Item {
                 width: col.width
                 implicitHeight: pinner.implicitHeight + 32
                 height: implicitHeight
-                radius: 16
-                color: palette.surfaceContainerLow
+                radius: m3.cornerFor(12)
+                color: m3.cardSurface
                 border.width: root.highContrast ? 1.5 : 1
-                border.color: palette.outlineVariant
+                border.color: m3.outlineVariant
                 Column {
                     id: pinner
                     x: 16
@@ -243,7 +244,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "From"
                             accessName: "Protected time start"
                             text: prot.modelData.start
@@ -256,7 +257,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "To"
                             accessName: "Protected time end"
                             text: prot.modelData.end
@@ -269,7 +270,7 @@ Item {
                             density: root.density
                             reduceMotion: root.reduceMotion
                             highContrast: root.highContrast
-                            ground: palette.surfaceContainerLow
+                            ground: m3.cardSurface
                             label: "Name (optional)"
                             accessName: "Name of this protected time"
                             placeholder: "e.g. Piano"
@@ -296,7 +297,7 @@ Item {
             visible: (root.st.studyError || "") !== ""
             width: parent.width
             text: root.st.studyError || ""
-            color: palette.error
+            color: m3.error
             font.family: M3Font.family
             font.pixelSize: M3Font.px(14)
             wrapMode: Text.WordWrap
