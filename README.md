@@ -97,7 +97,7 @@ The Linux downloads include a helper that lets an AI assistant you already use (
 - **Planner and storage**: Rust (`engine/`), built into a Python module with PyO3 and maturin; SQLite (rusqlite).
 - **Saved data**: the Rust service answers the window in the same process; there is no server.
 - **Phone app**: Android, Kotlin with Jetpack Compose, calling the same Rust engine through UniFFI; sync uses iroh.
-- **Packaging**: Linux tarball and AppImage built on Depot CI, Windows installers (Inno Setup and WiX) built on GitHub Actions.
+- **Packaging**: Linux tarball and AppImage and Windows installers (Inno Setup and WiX), all built on GitHub Actions.
 
 ## Run from source
 
@@ -180,8 +180,8 @@ spec.md under Validation & Tooling.
 ## Progress
 
 [CHANGELOG.md](CHANGELOG.md) lists what each version changed, and the [roadmap](roadmap.md) lists what is being worked
-on. `scripts/dev-release.sh` starts a developer build from `main` on Depot CI. It normally publishes to GitHub as the
-`dev` pre-release in about four minutes (Linux tarball only); turn developer builds on with Settings > This computer >
+on. `scripts/dev-release.sh` starts a developer build from `main` on GitHub Actions. It publishes the
+`dev` pre-release (Linux tarball only); turn developer builds on with Settings > This computer >
 Get developer builds. Windows packages are built on GitHub Actions for versioned releases, not developer-build releases.
 Jonathan ran 1.5.0 on a real Windows PC; the 2.0.0 rewrite's Windows pieces still need a real-PC check. How the
 downloads are built and released is in [DESKTOP.md](DESKTOP.md) and [docs/github-release.md](docs/github-release.md).

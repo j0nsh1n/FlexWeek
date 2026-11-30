@@ -1,8 +1,8 @@
 name: Release packages
 
 # Builds the Windows installers (Nuitka can only build for the OS it runs on) and
-# attaches them to the GitHub release. The Linux downloads are built on Depot CI
-# (.depot/workflows/release-linux.yml), started by hand with the tag after publishing.
+# attaches them to the GitHub release. The Linux downloads are built by release-linux.yml, which
+# also starts when the release is published.
 # Fires when a release is published; runnable by hand against an existing tag. Pull requests
 # that touch packaging, and a hand run without a tag, build and test everything
 # but upload nothing to a release; the Windows installers are kept as run artifacts.

@@ -1,5 +1,5 @@
-# Runs on Depot CI (moved from GitHub Actions on 2026-11-24, for its parallel runners). GitHub Actions
-# keeps only CodeQL (.github/workflows/codeql.yml) and the Windows release (release-windows.yml).
+# On GitHub Actions, like every workflow (Jonathan, 2026-11-30). It ran on Depot CI from 2026-11-24
+# to 2026-11-29.
 name: Developer build
 
 on:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   dev-build:
-    runs-on: depot-ubuntu-24.04 # was: ubuntu-24.04. Mapped standard GitHub runner to Depot equivalent.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7

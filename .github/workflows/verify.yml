@@ -1,5 +1,5 @@
-# Back on GitHub Actions while Depot's billing is sorted out (Jonathan, 2026-11-29). It ran on Depot
-# from 2026-11-24 for its parallel runners; the developer build and the Linux release still do.
+# On GitHub Actions, like every workflow (Jonathan, 2026-11-30). It ran on Depot CI from 2026-11-24
+# to 2026-11-29.
 name: Verify
 
 on:
