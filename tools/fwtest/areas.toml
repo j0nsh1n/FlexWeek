@@ -430,7 +430,7 @@ paths = ["scripts/rig/"]
 areas = ["rig"]
 
 [[rule]]
-paths = ["tools/fwtest/", ".depot/workflows/verify.yml"]
+paths = ["tools/fwtest/", ".github/workflows/verify.yml"]
 areas = ["fwtest"]
 
 # A mutation spec's cases are selected through the spec itself (see the docs); no pytest area.
