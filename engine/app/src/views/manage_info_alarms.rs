@@ -24,7 +24,7 @@ use crate::session::words::{self, PASSWORD_REQUIRED};
 use crate::views::copy::{
     self, ABOUT_HERE, ABOUT_LINE, ACCOUNT_CODES_NOTE, ACCOUNT_DATA_NOTE, ACCOUNT_PASSWORD_NOTE,
     DELETE_ACCOUNT_QUESTION, HELP_PLANNING_MATERIAL, HELP_SCREENS, READ_FAILED,
-    REPLACE_WEEK_QUESTION,
+    REPLACE_WEEK_QUESTION, SIGN_UP_LONG_PASSWORD,
 };
 
 pub const MAX_ALARMS: i64 = 20;
@@ -844,6 +844,16 @@ const PASSWORD_REPLACED: &str = "Password replaced.";
 const CODES_REPLACED: &str = "Save these replacement recovery codes.";
 const ACCOUNT_DELETED: &str = "Account deleted.";
 
+/// A password over 128 characters gets the sign-in form's words; empty or short keeps the
+/// 12-character sentence.
+fn password_refusal(password: &str) -> &'static str {
+    if password.chars().count() > 128 {
+        SIGN_UP_LONG_PASSWORD
+    } else {
+        PASSWORD_REQUIRED
+    }
+}
+
 impl AccountSheetState {
     pub fn new() -> Self {
         Self::default()
@@ -911,18 +921,16 @@ impl AccountSheetState {
             "password" => {
                 self.clear_problems();
                 if accounts::checked_password(password).is_err() {
-                    self.current_problem = PASSWORD_REQUIRED.to_string();
+                    let said = password_refusal(password);
+                    self.current_problem = said.to_string();
                     self.pending = None;
-                    return AccountActPlan::Refuse {
-                        announce: PASSWORD_REQUIRED,
-                    };
+                    return AccountActPlan::Refuse { announce: said };
                 }
                 if accounts::checked_password(new_password).is_err() {
-                    self.new_problem = PASSWORD_REQUIRED.to_string();
+                    let said = password_refusal(new_password);
+                    self.new_problem = said.to_string();
                     self.pending = None;
-                    return AccountActPlan::Refuse {
-                        announce: PASSWORD_REQUIRED,
-                    };
+                    return AccountActPlan::Refuse { announce: said };
                 }
                 self.pending = Some(AccountPending::Password);
                 AccountActPlan::Run {
@@ -933,11 +941,10 @@ impl AccountSheetState {
             "codes" | "export" | "import" | "delete" => {
                 self.clear_problems();
                 if accounts::checked_password(password).is_err() {
-                    self.current_problem = PASSWORD_REQUIRED.to_string();
+                    let said = password_refusal(password);
+                    self.current_problem = said.to_string();
                     self.pending = None;
-                    return AccountActPlan::Refuse {
-                        announce: PASSWORD_REQUIRED,
-                    };
+                    return AccountActPlan::Refuse { announce: said };
                 }
                 let (name, pending) = match action {
                     "codes" => ("codes", Some(AccountPending::Codes)),

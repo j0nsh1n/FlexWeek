@@ -706,6 +706,7 @@ fn wrong_shaped_inputs_return_errors() {
 }
 
 const NEED_PASSWORD: &str = "Type your password (at least 12 characters).";
+const TOO_LONG_PASSWORD: &str = "Use 128 characters or fewer.";
 
 #[test]
 fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() {
@@ -716,6 +717,14 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
     let too_long = "a".repeat(129);
     let valid = "twelve-chars";
     let valid_new = "another-long-pw";
+    // Over 128 characters says the sign-in form's words, not the 12-character sentence.
+    let words_for = |bad: &str| -> &'static str {
+        if bad.chars().count() > 128 {
+            TOO_LONG_PASSWORD
+        } else {
+            NEED_PASSWORD
+        }
+    };
 
     // Four single-password actions: codes, export, import, delete.
     for action in ["codes", "export", "import", "delete"] {
@@ -730,14 +739,14 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
             assert_eq!(
                 plan,
                 AccountActPlan::Refuse {
-                    announce: NEED_PASSWORD,
+                    announce: words_for(bad),
                 },
                 "action={action} len={}",
                 bad.chars().count()
             );
             assert_eq!(state.pending, None, "nothing sent for {action}");
             let form = state.form(&storage, &remaining).unwrap();
-            assert_eq!(form["currentProblem"], NEED_PASSWORD);
+            assert_eq!(form["currentProblem"], words_for(bad));
             assert_eq!(form["newProblem"], "");
             assert_eq!(form["error"], "");
         }
@@ -754,12 +763,12 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
         assert_eq!(
             state.act("account", "password", bad, valid_new),
             AccountActPlan::Refuse {
-                announce: NEED_PASSWORD,
+                announce: words_for(bad),
             }
         );
         assert_eq!(state.pending, None);
         let form = state.form(&storage, &remaining).unwrap();
-        assert_eq!(form["currentProblem"], NEED_PASSWORD);
+        assert_eq!(form["currentProblem"], words_for(bad));
         assert_eq!(form["newProblem"], "");
         assert_eq!(form["error"], "");
 
@@ -767,13 +776,13 @@ fn account_sheet_rejects_empty_and_eleven_char_passwords_for_all_five_actions() 
         assert_eq!(
             state.act("account", "password", valid, bad),
             AccountActPlan::Refuse {
-                announce: NEED_PASSWORD,
+                announce: words_for(bad),
             }
         );
         assert_eq!(state.pending, None);
         let form = state.form(&storage, &remaining).unwrap();
         assert_eq!(form["currentProblem"], "");
-        assert_eq!(form["newProblem"], NEED_PASSWORD);
+        assert_eq!(form["newProblem"], words_for(bad));
         assert_eq!(form["error"], "");
     }
 

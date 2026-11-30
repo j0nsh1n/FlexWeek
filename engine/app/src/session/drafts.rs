@@ -209,8 +209,9 @@ pub struct Drafts {
     edits: u64,
     /// `edits` when the latest request began.
     sent_edits: u64,
-    /// A refused request kept the student's later edits: the week is read again once they are saved.
-    reload_after_save: bool,
+    /// Weeks whose refused request kept the student's later edits: each is read again once they are
+    /// saved. Per week, so reading another week does not forgive this one.
+    reload_after_save: BTreeSet<String>,
 }
 
 /// Everything an answer can change but the effects waiting for answers, kept so a failed answer
@@ -265,7 +266,7 @@ impl Default for Drafts {
             effects: effects::Effects::default(),
             edits: 0,
             sent_edits: 0,
-            reload_after_save: false,
+            reload_after_save: BTreeSet::new(),
         }
     }
 }
@@ -422,6 +423,13 @@ impl Drafts {
         self.sent_edits = self.edits;
     }
 
+    fn open_week(&self) -> String {
+        self.field("week_start")
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+
     fn edited(&mut self) {
         self.edits += 1;
     }
@@ -431,10 +439,11 @@ impl Drafts {
     /// is read again at once, discarding the refused changes. Otherwise nothing is discarded: the words
     /// say to save, and the read waits for that save (or for the Reload action).
     fn homework_deleted(&mut self) -> (&'static str, bool) {
-        if self.edits == self.sent_edits && !self.reload_after_save {
+        let open = self.open_week();
+        if self.edits == self.sent_edits && !self.reload_after_save.contains(&open) {
             return (words::HOMEWORK_DELETED, true);
         }
-        self.reload_after_save = true;
+        self.reload_after_save.insert(open);
         (words::HOMEWORK_DELETED_EDITED, false)
     }
 
@@ -779,7 +788,8 @@ impl Drafts {
             }
             "drafts_load" => self.load(command),
             "drafts_reload" => {
-                self.reload_after_save = false;
+                let open = self.open_week();
+                self.reload_after_save.remove(&open);
                 self.set_pending(None);
                 self.put("dirty", json!(false));
                 self.put("conflict", json!(false));
@@ -883,7 +893,7 @@ impl Drafts {
     /// The account is gone: the window's `_clear_local`. Whether a save joins, its held words, its
     /// refusal and the move attempt stay as they were, as they did in the window.
     pub fn clear(&mut self, week_start: &str) {
-        self.reload_after_save = false;
+        self.reload_after_save.clear();
         for name in self.week.fields.keys().cloned().collect::<Vec<_>>() {
             self.put(&name, default_value(&name));
         }
@@ -1037,7 +1047,7 @@ impl Drafts {
         self.put("week_start", json!(week.start));
         self.put("dirty", json!(false));
         self.put("conflict", json!(false));
-        self.reload_after_save = false;
+        self.reload_after_save.remove(&week.start);
         self.set_pending(None);
         self.put("pending_step", Value::Null);
         self.put("trace", Value::Null);
@@ -1657,7 +1667,7 @@ impl Drafts {
             "words": acknowledged.words,
             "planned": acknowledged.planned,
             "open_week": has_open_week,
-            "reload_kept": self.reload_after_save,
+            "reload_kept": self.reload_after_save.contains(&self.open_week()),
         }))
     }
 

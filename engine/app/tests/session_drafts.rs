@@ -755,6 +755,31 @@ fn reading_the_week_again_ends_the_wait_to_reload_after_a_save() {
 }
 
 #[test]
+fn the_reload_owed_belongs_to_its_week_and_survives_a_visit_to_another() {
+    let mut desk = Desk::signed_in("reload-owed-per-week");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save("refused", false);
+    let (ticket, effect) = desk.post();
+    desk.edit(json!([band(), club()]), json!([]), Value::Null);
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["reload_words"], Value::Null);
+    desk.idle(ticket);
+
+    // Another week is read, then the first one comes back with its edit.
+    desk.load(NEXT);
+    desk.load(FIRST);
+    assert_eq!(desk.view("blocks"), json!([band(), club()]));
+
+    // Saved again with no new edit and refused again: the edit is still unsaved, so no reload.
+    desk.save("again", false);
+    let (_, effect) = desk.post();
+    let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
+    assert_eq!(failure["reload_words"], Value::Null);
+    assert_eq!(failure["words"], DELETED_WHILE_EDITING);
+}
+
+#[test]
 fn an_undo_refused_for_a_deleted_homework_with_no_new_edit_rolls_back_and_reloads() {
     let mut desk = Desk::signed_in("undo-refused-no-edit");
     desk.load(FIRST);
