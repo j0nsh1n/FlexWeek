@@ -1582,29 +1582,30 @@ class NativeWindow(QObject):
             )
 
     @staticmethod
-    def before_planning_question(body: str, pick: int = 0) -> dict:
+    def before_planning_question(body: str, pick: str = "plan") -> dict:
         """What Plan asks when homework is left over, for Material's prompt: three choice cards. `pick` is the
-        card picked at first: Plan into this week, or Not now for a student who drags homework in
+        id of the card picked at first: Plan into this week, or Not now for a student who drags homework in
         themselves (Jonathan, 2026-11-28 and 2026-11-29)."""
+        cards = [
+            {"id": "plan", "title": "Plan into this week", "line": "Give them times this week."},
+            {
+                "id": "did",
+                "title": "Mark as finished",
+                "line": "You already did them. They leave the list.",
+            },
+            {
+                "id": "not",
+                "title": "Not now",
+                "line": "They stay on the list, and you won't be asked again this week.",
+            },
+        ]
         return {
             "id": "before-planning",
             "title": "Before planning",
             "body": body,
             "answers": [{"id": "stay", "label": "Cancel", "kind": "text"}],
-            "cards": [
-                {"id": "plan", "title": "Plan into this week", "line": "Give them times this week."},
-                {
-                    "id": "did",
-                    "title": "Mark as finished",
-                    "line": "You already did them. They leave the list.",
-                },
-                {
-                    "id": "not",
-                    "title": "Not now",
-                    "line": "They stay on the list, and you won't be asked again this week.",
-                },
-            ],
-            "pick": pick,
+            "cards": cards,
+            "pick": [card["id"] for card in cards].index(pick),
             "confirm": "Continue",
         }
 

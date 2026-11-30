@@ -1569,16 +1569,16 @@ fn a_future_session_the_student_pinned_is_not_a_solve_target_for_overdue_work() 
 
 #[test]
 fn a_student_who_drags_homework_in_themselves_is_asked_with_not_now_picked() {
-    // Jonathan, 2026-11-29: "I'll drag it onto the calendar myself" starts on Not now (the third card);
-    // the other two planning styles start on Plan into this week (the first).
+    // Jonathan, 2026-11-29: "I'll drag it onto the calendar myself" starts on Not now;
+    // the other two planning styles start on Plan into this week.
     let items = vec![waiting("overdue", "a")];
     let pick = |prefs: Value| match before_planning(&items, WEEK, None, &prefs) {
         BeforePlanning::Ask { pick, .. } => pick,
         BeforePlanning::Go => panic!("asked"),
     };
-    assert_eq!(pick(json!({ "planning_style": "manual" })), 2);
-    assert_eq!(pick(json!({ "planning_style": "suggest" })), 0);
-    assert_eq!(pick(json!({ "planning_style": "auto" })), 0);
-    assert_eq!(pick(json!({})), 0);
-    assert_eq!(pick(Value::Null), 0);
+    assert_eq!(pick(json!({ "planning_style": "manual" })), "not");
+    assert_eq!(pick(json!({ "planning_style": "suggest" })), "plan");
+    assert_eq!(pick(json!({ "planning_style": "auto" })), "plan");
+    assert_eq!(pick(json!({})), "plan");
+    assert_eq!(pick(Value::Null), "plan");
 }

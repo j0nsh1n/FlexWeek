@@ -926,8 +926,8 @@ const PLANNING_BUSY: &str = "Already planning\u{2026}";
 pub enum BeforePlanning {
     /// Plan straight on.
     Go,
-    /// Ask "Before planning" first; `body` names what is waiting, `pick` is the card picked at first.
-    Ask { body: String, pick: usize },
+    /// Ask "Before planning" first; `body` names what is waiting, `pick` is the id of the card picked at first.
+    Ask { body: String, pick: &'static str },
 }
 
 impl BeforePlanning {
@@ -980,9 +980,9 @@ pub fn before_planning(
     }
 }
 
-/// The "Before planning" cards in the order they are drawn: Plan into this week, Mark as finished, Not now.
-const PICK_PLAN: usize = 0;
-const PICK_NOT_NOW: usize = 2;
+/// The ids of the "Before planning" cards a student starts on: Plan into this week, or Not now.
+const PICK_PLAN: &str = "plan";
+const PICK_NOT_NOW: &str = "not";
 
 /// Whether "Plan into this week" may start now, and what to say when it may not.
 #[derive(Debug, Clone, PartialEq, Eq)]
