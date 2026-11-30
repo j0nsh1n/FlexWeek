@@ -152,5 +152,75 @@
   "old": "            planned = answer.pending_step.is_some_and(|step| {\n",
   "new": "            planned = false && answer.pending_step.is_some_and(|step| {\n",
   "test": "cargo:flexweek-app:session_changes:a_plan_step_is_reported_planned_only_when_the_save_holding_it_lands"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "Before planning asks again in a week already asked",
+  "old": "    if items.is_empty() || asked_week == Some(week_start) {\n",
+  "new": "    if items.is_empty() {\n",
+  "test": "cargo:flexweek-app:session_unfinished:plan_asks_before_planning_once_a_week"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "Plan into this week stays silent during a save",
+  "old": "    } else if pending_save {\n        PlanLeftGate::Say(SAVING_WAIT.to_string())\n",
+  "new": "    } else if pending_save {\n        PlanLeftGate::Skip\n",
+  "test": "cargo:flexweek-app:session_unfinished:plan_into_this_week_pressed_during_a_save_says_so_instead_of_doing_nothing"
+ },
+ {
+  "file": "engine/app/src/session/plan.rs",
+  "name": "Plan into this week leaves the rest of the week unplanned",
+  "old": "    let whole_week = input.only.is_none() || input.with_rest;\n",
+  "new": "    let whole_week = input.only.is_none();\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:plan_into_this_week_also_plans_the_homework_that_was_not_overdue"
+ },
+ {
+  "file": "engine/app/src/session/plan.rs",
+  "name": "the rest of the week is not added to the named work",
+  "old": "                if !named.contains(&id) {\n                    named.push(id);\n                }\n",
+  "new": "                let _ = id;\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:plan_into_this_week_also_plans_the_homework_that_was_not_overdue"
+ },
+ {
+  "file": "engine/engine/src/desk/clipboard.rs",
+  "name": "an overdue item with a slot still counts as overdue",
+  "old": "        if remaining == 0 {\n            continue;\n        }\n        let Value::Object(fields) = assignment else {",
+  "new": "        if remaining == 0 && !overdue {\n            continue;\n        }\n        let Value::Object(fields) = assignment else {",
+  "test": "cargo:flexweek-app:session_unfinished:an_overdue_item_that_has_a_slot_is_no_longer_overdue"
+ },
+ {
+  "file": "engine/app/src/session/plan.rs",
+  "name": "an earlier week's open session is brought in on top of the work named first",
+  "old": "        let movable = homework_not_named(input.blocks, input.assignments, input.only);\n",
+  "new": "        let movable = input.assignments.clone();\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:an_hour_left_in_an_earlier_week_is_planned_once_not_twice"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a too short overdue item stops the rest of the week from being planned",
+  "old": "        if input.with_rest {\n            return Ok(UnfinishedPlan::RestOnly { say: words, blocks });\n",
+  "new": "        if false && input.with_rest {\n            return Ok(UnfinishedPlan::RestOnly { say: words, blocks });\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_small_overdue_item_does_not_stop_the_rest_of_the_week_from_being_planned"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a session the student pinned in the future is moved by Plan into this week",
+  "old": "    if truthy(block.get(\"pinned\")) {\n        return Ok(true);\n    }\n    match now_floor {",
+  "new": "    if false && truthy(block.get(\"pinned\")) {\n        return Ok(true);\n    }\n    match now_floor {",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_session_pinned_in_the_future_is_not_moved_and_only_the_uncovered_minutes_are_planned"
+ },
+ {
+  "file": "engine/app/src/session/unfinished.rs",
+  "name": "a session already under way is moved by Plan into this week",
+  "old": "        Some(floor) => planning::session_begun(block, floor).map_err(|err| err.message),\n",
+  "new": "        Some(_) => Ok(false),\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:a_session_already_under_way_is_not_moved"
+ },
+ {
+  "file": "engine/app/src/session/plan_flow.rs",
+  "name": "a plan that changed the week offers no Undo",
+  "old": "            plan: changed && !(input.join && input.only_is_some),\n",
+  "new": "            plan: false && changed && !(input.join && input.only_is_some),\n",
+  "test": "cargo:flexweek-app:session_plan_left_over:plan_into_this_week_that_placed_something_offers_undo"
  }
 ]

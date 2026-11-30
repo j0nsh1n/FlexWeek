@@ -331,6 +331,12 @@ fn begun(block: &Value, not_before: Option<&Value>, held_a_list: bool) -> Engine
     }
 }
 
+/// Whether a placed session has already started by `now_floor`, `[day, minute]`: it is under way, and
+/// Plan leaves it where it is.
+pub fn session_begun(block: &Value, now_floor: &Value) -> EngineResult<bool> {
+    begun(block, Some(now_floor), false)
+}
+
 fn from_not_before(session: &Value, not_before: &Value) -> EngineResult<Value> {
     let (day, minute) = unpack_pair(not_before)?;
     let mut days = Vec::new();
