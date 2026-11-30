@@ -241,6 +241,9 @@ SheetFrame {
             FieldNote {
                 id: focusedNote
                 objectName: "homeworkFocusedLine"
+                // It takes the rest of the row, so the length note keeps its own width and the gap stays 16:
+                // with nothing filling, the layout spreads spare width between the columns.
+                Layout.fillWidth: true
                 Layout.preferredWidth: implicitWidth
                 Layout.maximumWidth: noteRow.width
                 theme: root.theme

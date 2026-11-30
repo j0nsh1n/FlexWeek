@@ -323,13 +323,14 @@ def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_na
     length = find_named(root, "homeworkEstimateNote")
     focused = find_named(root, "homeworkFocusedLine")
     notes = find_named(root, "homeworkLengthNotes")
-    both = _prop(length, "width") + 16 + _prop(focused, "width")
+    # The focused line fills the rest of the row, so the notes' own widths are their implicit ones.
+    both = _prop(length, "implicitWidth") + 16 + _prop(focused, "implicitWidth")
     assert both <= _prop(notes, "width"), "a desktop-wide sheet has room for both notes in one row"
     _assert_beside(root)
 
     # Squeeze the row to less than the two notes plus the gap but more than the wider note, so only the
     # wrapped layout can place both inside it.
-    notes.setProperty("width", max(_prop(length, "width"), _prop(focused, "width")) + 4)
+    notes.setProperty("width", max(_prop(length, "implicitWidth"), _prop(focused, "implicitWidth")) + 4)
     pump(qapp)
     assert _prop(notes, "width") < both
     _assert_under(root)
