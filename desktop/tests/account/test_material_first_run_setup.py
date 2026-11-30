@@ -164,7 +164,8 @@ def test_a_second_account_does_not_inherit_the_first_ones_answers(
     create(qapp, window, "second_student")
     through_recovery(qapp, window)
     assert bridge.setupStep == WEEK
-    assert bridge.cutoff == ""
+    # A new account opens on the default 10 PM, not on the first student's 8 PM.
+    assert bridge.cutoff == "22:00"
     assert bridge.activities == [
         {"title": "", "days": [], "start": "3:30 PM", "end": "5:00 PM", "category": "extra"}
     ]

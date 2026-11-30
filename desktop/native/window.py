@@ -919,13 +919,13 @@ class NativeWindow(QObject):
         progress = (prefs or {}).get("setup")
         if progress is None:
             if session.new_account or (not session.blocks and not session.assignments):
-                self._open_setup(STYLE, first_run=True)
+                self._open_setup(STYLE, first_run=True, new_account=session.new_account)
             return
         if not progress.get("finished_at"):
             step = int(progress.get("step") or STYLE)
             self._open_setup(step, first_run=step <= REMINDERS)
 
-    def _setup_state(self, first_run: bool) -> SetupState:
+    def _setup_state(self, first_run: bool, new_account: bool = False) -> SetupState:
         session = self.session
         prefs = session.preferences or {}
         courses = {str(item.get("course") or "").strip() for item in session.assignments.values()}
@@ -941,11 +941,13 @@ class NativeWindow(QObject):
             week_start=session.week_start,
             subjects=sorted(course for course in courses if course),
             first_run=first_run,
+            new_account=new_account,
         )
 
-    def _open_setup(self, step: int, *, first_run: bool) -> None:
+    def _open_setup(self, step: int, *, first_run: bool, new_account: bool = False) -> None:
         self._setup_active = True
-        state = self._setup_state(first_run)
+        state = self._setup_state(first_run, new_account)
+        self.session.keep_new_account_defaults(new_account)
         if self._material_gave_up:
             return
         page = self._ensure_material(quiet=True)

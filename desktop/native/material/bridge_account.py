@@ -241,6 +241,7 @@ class AccountBridge(QObject):
         self._week_opened: tuple = ()
         self._cutoff = ""
         self._saved_cutoff = ""
+        self._kept_cutoff = ""
         self._planning = "suggest"
         self._drag = 5
         self._windows: list[dict[str, Any]] = []
@@ -1145,6 +1146,11 @@ class AccountBridge(QObject):
         return len(self._windows) < MAX_WORK_WINDOWS
 
     @Property(str, notify=changed)
+    def cutoffNote(self) -> str:  # noqa: N802 — QML name
+        """The line under the study-hours cards while the cutoff is the default one."""
+        return flexweek_engine.setup_cutoff_note(self._cutoff, self._step == HOMEWORK)
+
+    @Property(str, notify=changed)
     def workMessage(self) -> str:  # noqa: N802 — QML name
         if self._windows:
             return "FlexWeek plans homework only during these hours."
@@ -1616,8 +1622,12 @@ class AccountBridge(QObject):
         self._week_opened = self._week_fingerprint()
         cutoff = prefs.get("day_cutoff")
         self._cutoff = cutoff if isinstance(cutoff, str) else ""
-        self._school_custom = self._school_custom or bool(self._cutoff)
+        # The engine says whether a saved time is the student's own pick: the new-account default is not.
+        own_cutoff = flexweek_engine.setup_cutoff_is_custom(self._cutoff or None)
+        self._school_custom = self._school_custom or own_cutoff
         self._saved_cutoff = self._cutoff
+        self._cutoff = flexweek_engine.setup_starting_cutoff(self._cutoff or None, self._state.new_account)
+        self._kept_cutoff = self._cutoff
         planning = prefs.get("planning_style") or "suggest"
         self._planning = planning if planning in {item[0] for item in PLANNING_STYLES} else "suggest"
         self._drag = drag_step(prefs.get("drag_step_min"))
@@ -1734,6 +1744,7 @@ class AccountBridge(QObject):
             kept = [block for block in self._state.blocks if not is_setup_block(block)]
             self._state.blocks = kept + deepcopy(answer["blocks"])
             self._state.preferences["day_cutoff"] = answer["day_cutoff"]
+            self._kept_cutoff = answer["day_cutoff"] or ""
             self._state.preferences["clock_24h"] = answer["clock_24h"]
         elif self._step in (HOMEWORK, REMINDERS):
             self._state.preferences.update(deepcopy(answer))
@@ -1779,6 +1790,8 @@ class AccountBridge(QObject):
                 save_week_starts_on(self._week_start)
         elif self._step == WEEK:
             self._clock_24h = (self._state.preferences.get("clock_24h") is True) if self._state else False
+            # The cutoff goes back to what is saved too, so the note and "chosen so far" match it.
+            self._cutoff = self._kept_cutoff
             self._apply_clock()
         if answer is not None:
             self._absorb(answer)

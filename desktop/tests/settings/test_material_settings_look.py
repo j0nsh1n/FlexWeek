@@ -230,11 +230,12 @@ def test_the_look_file_keeps_the_material_object_when_the_widgets_look_saves(
 def test_planning_cutoff_always_has_a_choice_that_is_the_current_value(
     qapp: QApplication, window: NativeWindow
 ) -> None:
-    """With no cutoff set the row still marks "No limit", and a saved cutoff marks its own time."""
+    """A new account starts on 10:00 PM, and the row still has a "No limit" choice that marks the current
+    value once the cutoff is cleared."""
     _open_settings(qapp, window, "planning")
     panel = _panel(window)
     values = [item["value"] for item in panel.state["cutoffChoices"]]
-    assert panel.state["cutoff"] == ""
+    assert panel.state["cutoff"] == "22:00"
     assert panel.state["cutoff"] in values
     assert next(i["label"] for i in panel.state["cutoffChoices"] if i["value"] == "") == "No limit"
     panel.setCutoff("21:00")

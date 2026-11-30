@@ -8,6 +8,8 @@ use flexweek_engine::stored::{self, py_int, truthy, type_name};
 use flexweek_engine::{EngineError, EngineResult, ErrorKind};
 use serde_json::{Map, Value, json};
 
+use crate::views::setup_defaults::NEW_ACCOUNT_CUTOFF;
+
 /// Study hours limit shared by first-run setup, Settings and the service validator.
 pub const MAX_WORK_WINDOWS: usize = 21;
 
@@ -114,13 +116,33 @@ pub struct SetupQueue {
     prefs: Map<String, Value>,
     windows: Option<Value>,
     week: bool,
+    /// The new-account cutoff has been queued again after a failed save; it is tried once more only.
+    cutoff_retried: bool,
+    /// A failed new-account 10:00 PM waiting for Setup to finish before it is queued.
+    cutoff_held: bool,
+    /// Setup has saved its finish; a retry no longer has a later moment to wait for.
+    setup_finished: bool,
 }
 
 impl SetupQueue {
     /// Remember what a setup page answered. Preference updates merge by key with the later one winning;
     /// the latest Study hours replace the earlier; a kept week stays kept until it is sent.
     pub fn keep(&mut self, updates: &Map<String, Value>, windows: Option<Value>, save_week: bool) {
+        if updates.contains_key("day_cutoff") {
+            self.cutoff_held = false;
+        }
         self.prefs.extend(updates.clone());
+        let finishes = updates
+            .get("setup")
+            .and_then(|setup| setup.get("finished_at"))
+            .is_some();
+        if finishes {
+            self.setup_finished = true;
+            if std::mem::take(&mut self.cutoff_held) {
+                self.prefs
+                    .insert("day_cutoff".into(), json!(NEW_ACCOUNT_CUTOFF));
+            }
+        }
         if windows.is_some() {
             self.windows = windows;
         }
@@ -147,6 +169,27 @@ impl SetupQueue {
             return SetupStep::Week;
         }
         SetupStep::Nothing
+    }
+
+    /// What happened to the save that carried `sent`. One that failed lost the 10:00 PM a new account
+    /// starts with (audit J34), and nothing else writes it again. It is held until Setup finishes and
+    /// goes out once then, with that write; a student's own answer to the cutoff before that cancels it.
+    /// Saves that went through, other answers and other times are not retried. Returns whether it was
+    /// queued right now (only when Setup has already finished), so the caller sends it.
+    pub fn retry_new_account_cutoff(&mut self, sent: &Map<String, Value>, kept: bool) -> bool {
+        let was_default =
+            sent.get("day_cutoff").and_then(Value::as_str) == Some(NEW_ACCOUNT_CUTOFF);
+        if kept || !was_default || self.cutoff_retried || self.prefs.contains_key("day_cutoff") {
+            return false;
+        }
+        self.cutoff_retried = true;
+        if !self.setup_finished {
+            self.cutoff_held = true;
+            return false;
+        }
+        self.prefs
+            .insert("day_cutoff".into(), json!(NEW_ACCOUNT_CUTOFF));
+        true
     }
 
     pub fn prefs(&self) -> &Map<String, Value> {

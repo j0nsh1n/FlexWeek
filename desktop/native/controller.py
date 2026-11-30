@@ -1037,6 +1037,9 @@ class NativeSession(QObject):
             self._drop_other_setup(data["id"])
             self._went_idle()
             self.account = {"id": data["id"], "username": data["username"]}
+            # Signing in is not registering: a registration this session must not give another account
+            # its new-account defaults.
+            self.new_account = False
             if event["how"] == "resume":
                 self.keep_signed_in = True
             else:
@@ -1550,6 +1553,14 @@ class NativeSession(QObject):
             self.preferences = json.loads(merged)
         self.flush_setup()
 
+    def keep_new_account_defaults(self, new_account: bool) -> None:
+        """Queue what a new account's Setup starts with (the engine decides what that is)."""
+        self.keep_setup(
+            json.loads(
+                flexweek_engine.setup_new_account_updates_json(json.dumps(self.preferences), new_account)
+            )
+        )
+
     def flush_setup(self) -> None:
         """Write what setup kept. Preferences go first: the week's save can start a plan. While a
         request is out, this waits, and the next idle turn sends whatever is still kept."""
@@ -1561,11 +1572,18 @@ class NativeSession(QObject):
             )
         )
         if step["step"] == "preferences":
-            self.save_preferences(step["updates"])
+            sent = json.dumps(step["updates"])
+            self.save_preferences(step["updates"], lambda kept: self._retry_new_account_cutoff(sent, kept))
         elif step["step"] == "windows":
             self.save_availability(step["protected"], step["day_cutoff"], step["work_windows"])
         elif step["step"] == "week":
             self.save()
+
+    def _retry_new_account_cutoff(self, sent: str, kept: bool) -> None:
+        # Rust holds a failed 10 PM until Setup finishes; it only answers true when Setup already has,
+        # and the busy flag has dropped by then, so nothing else would send it.
+        if self._setup.retry_new_account_cutoff(sent, kept):
+            QTimer.singleShot(0, self, self.flush_setup)
 
     def set_setup_blocks(self, blocks: list[dict], edited: str = "keep") -> None:
         """School and activities as Setup now has them, from this week on, as one Undo step for this
