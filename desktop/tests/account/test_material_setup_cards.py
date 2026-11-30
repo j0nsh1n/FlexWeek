@@ -453,14 +453,17 @@ def _setup_flow(window) -> QObject:
 def test_every_study_hours_card_ends_above_the_footer(
     qapp: QApplication, material_launches: LightLaunches
 ) -> None:
-    """At 1280x800 the Study hours step shows all its cards fully inside the scroller, which clips
-    above the footer, with 4 px to spare, instead of cutting the last row off."""
+    """At 1280x800 the Study hours step shows all its cards fully inside the scroller and above the
+    footer, with 4 px to spare, instead of cutting the last row off."""
     window, bridge = _start(qapp, material_launches, "study_fits")
     bridge.setupNext()
     wait_until(qapp, lambda: bridge.setupStep == HOMEWORK)
     settle(qapp, window)
     flow = _setup_flow(window)
-    visible_bottom = _scene_rect(qml(flow, "setupScroll"))[3]
+    # What a student sees ends at the scroller's clip edge or the footer's top, whichever is higher.
+    visible_bottom = min(
+        _scene_rect(qml(flow, "setupScroll"))[3], _scene_rect(qml(flow, "setupFooterBar"))[1]
+    )
     cards = [
         item
         for item in visuals(flow)
