@@ -92,6 +92,11 @@ pub fn week_range(start: NaiveDate, today: NaiveDate) -> EngineResult<String> {
     Ok(format!("{first} – {last}"))
 }
 
+/// "28 Nov": a day and its month, no weekday or year.
+pub fn day_month(date: NaiveDate) -> String {
+    format!("{} {}", date.day(), month_name(date, true))
+}
+
 /// "October 2026", or "Oct 2026" where space is short. The year is always there.
 pub fn month_title(date: NaiveDate, short: bool) -> String {
     format!("{} {}", month_name(date, short), date.year())
@@ -103,6 +108,12 @@ mod tests {
 
     fn on(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).expect("a real date")
+    }
+
+    #[test]
+    fn a_day_and_month_has_no_weekday_or_year() {
+        assert_eq!(day_month(on(2026, 11, 28)), "28 Nov");
+        assert_eq!(day_month(on(2027, 1, 3)), "3 Jan");
     }
 
     #[test]

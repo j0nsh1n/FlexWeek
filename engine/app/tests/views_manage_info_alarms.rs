@@ -703,3 +703,44 @@ fn wrong_shaped_inputs_return_errors() {
     let err = manage_info_alarms::update_form(&json!({}), "1.0.0", &json!({})).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Key);
 }
+
+#[test]
+fn the_window_bar_shows_a_short_version() {
+    use manage_info_alarms::window_title;
+    assert_eq!(window_title("1.5.0", 0), "FlexWeek 1.5.0");
+    assert_eq!(window_title("1.5.0", -480), "FlexWeek 1.5.0");
+    // A developer build: built 14:32 UTC on 28 Nov is still 28 Nov at UTC-8 (06:32).
+    assert_eq!(
+        window_title("1.5.0.202611281432", -480),
+        "FlexWeek 1.5.0 (dev, 28 Nov)"
+    );
+    // Built 03:10 UTC on 1 Dec is 30 Nov in the evening at UTC-8.
+    assert_eq!(
+        window_title("1.5.0.202612010310", -480),
+        "FlexWeek 1.5.0 (dev, 30 Nov)"
+    );
+    // Built 22:00 UTC on 31 Dec is already 1 Jan at UTC+9.
+    assert_eq!(
+        window_title("2.0.0.202612312200", 540),
+        "FlexWeek 2.0.0 (dev, 1 Jan)"
+    );
+    // Midnight exactly stays on its day, and one minute before it does too.
+    assert_eq!(
+        window_title("1.5.0.202611290800", -480),
+        "FlexWeek 1.5.0 (dev, 29 Nov)"
+    );
+    assert_eq!(
+        window_title("1.5.0.202611290759", -480),
+        "FlexWeek 1.5.0 (dev, 28 Nov)"
+    );
+    // Anything that is not a release or a stamped build is shown as it is.
+    for odd in [
+        "1.5.0.20261128",
+        "1.5.0.202613011200",
+        "1.5.0.202611282460",
+        "1.5.202611281432",
+        "1.5.0-rc1",
+    ] {
+        assert_eq!(window_title(odd, 0), format!("FlexWeek {odd}"), "{odd}");
+    }
+}

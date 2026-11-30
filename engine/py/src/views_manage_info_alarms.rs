@@ -296,6 +296,11 @@ fn views_help_form(numbers: bool, letters: bool) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn views_window_title(version: &str, utc_offset_min: i64) -> PyResult<String> {
+    guard(|| Ok(manage_info_alarms::window_title(version, utc_offset_min)))
+}
+
+#[pyfunction]
 fn views_about_form(storage_json: &str, logo_url: &str, version: &str) -> PyResult<String> {
     guard(|| {
         let storage = parse_object_or_null(storage_json, "storage")?;
@@ -462,6 +467,7 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         views_with_alarm,
         views_help_form,
         views_about_form,
+        views_window_title,
         views_update_form,
         views_manage_where,
         views_account_form,

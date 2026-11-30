@@ -8,6 +8,8 @@ and the newest CHANGELOG heading in step, so the two cannot drift.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import flexweek_engine  # type: ignore[import-untyped]
 
 VERSION = "1.5.0"
@@ -32,3 +34,10 @@ def is_newer(candidate: str, current: str = VERSION) -> bool:
     """Whether candidate is a release later than current. False if either is unreadable,
     so a tag this build cannot parse never triggers an update."""
     return flexweek_engine.update_is_newer(candidate, current)
+
+
+def window_title() -> str:
+    """What the window bar says: the name and a version short enough to read there."""
+    offset = datetime.now().astimezone().utcoffset()
+    minutes = int(offset.total_seconds()) // 60 if offset is not None else 0
+    return flexweek_engine.views_window_title(VERSION, minutes)

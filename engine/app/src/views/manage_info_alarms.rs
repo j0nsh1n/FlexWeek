@@ -621,6 +621,47 @@ pub fn about_form(storage: &Value, logo_url: &str, version: &str) -> EngineResul
     }))
 }
 
+/// The window bar: "FlexWeek 1.5.0", or "FlexWeek 1.5.0 (dev, 28 Nov)" for a developer build, whose
+/// version carries a UTC build stamp (`1.5.0.202611281432`) too long for the bar. The stamp's day is
+/// shown on this computer's clock, `utc_offset_min` minutes from UTC; a version that is neither shape
+/// is shown as it is.
+pub fn window_title(version: &str, utc_offset_min: i64) -> String {
+    dev_build_day(version, utc_offset_min)
+        .map(|(base, day)| format!("FlexWeek {base} (dev, {day})"))
+        .unwrap_or_else(|| format!("FlexWeek {version}"))
+}
+
+fn dev_build_day(version: &str, utc_offset_min: i64) -> Option<(&str, String)> {
+    let (base, stamp) = version.rsplit_once('.')?;
+    if base.split('.').count() != 3
+        || stamp.len() != 12
+        || !stamp.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let date = datetext::day_of(&format!(
+        "{}-{}-{}",
+        &stamp[0..4],
+        &stamp[4..6],
+        &stamp[6..8]
+    ))
+    .ok()?;
+    let hour: i64 = stamp[8..10].parse().ok()?;
+    let minute: i64 = stamp[10..12].parse().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    let local = hour * 60 + minute + utc_offset_min;
+    let date = if local < 0 {
+        date.pred_opt()?
+    } else if local >= 24 * 60 {
+        date.succ_opt()?
+    } else {
+        date
+    };
+    Some((base, datetext::day_month(date)))
+}
+
 pub fn update_form(update: &Value, current: &str, state: &Value) -> EngineResult<Value> {
     let update_map = as_dict(update)?;
     let state_map = as_dict(state)?;
