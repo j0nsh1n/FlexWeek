@@ -11,6 +11,7 @@ SheetFrame {
     heading: f.heading ? f.heading : ""
     objectName: "blockSheet"
     initialFocus: titleField
+    guardDoubleClick: step < 0
     onCloseRequested: sheets.closeSheet()
     M3Palette { id: pal; theme: root.theme }
 

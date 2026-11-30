@@ -703,3 +703,113 @@ fn wrong_shaped_inputs_return_errors() {
     let err = manage_info_alarms::update_form(&json!({}), "1.0.0", &json!({})).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Key);
 }
+
+#[test]
+fn the_window_bar_shows_a_short_version() {
+    use manage_info_alarms::window_title;
+    assert_eq!(window_title("1.5.0", 0), "FlexWeek 1.5.0");
+    assert_eq!(window_title("1.5.0", -480), "FlexWeek 1.5.0");
+    // A developer build: built 14:32 UTC on 28 Nov is still 28 Nov at UTC-8 (06:32).
+    assert_eq!(
+        window_title("1.5.0.202611281432", -480),
+        "FlexWeek 1.5.0 (dev, 28 Nov)"
+    );
+    // Built 03:10 UTC on 1 Dec is 30 Nov in the evening at UTC-8.
+    assert_eq!(
+        window_title("1.5.0.202612010310", -480),
+        "FlexWeek 1.5.0 (dev, 30 Nov)"
+    );
+    // Built 22:00 UTC on 31 Dec is already 1 Jan at UTC+9.
+    assert_eq!(
+        window_title("2.0.0.202612312200", 540),
+        "FlexWeek 2.0.0 (dev, 1 Jan)"
+    );
+    // Midnight exactly stays on its day, and one minute before it does too.
+    assert_eq!(
+        window_title("1.5.0.202611290800", -480),
+        "FlexWeek 1.5.0 (dev, 29 Nov)"
+    );
+    assert_eq!(
+        window_title("1.5.0.202611290759", -480),
+        "FlexWeek 1.5.0 (dev, 28 Nov)"
+    );
+    // The widest offsets: UTC-12 and UTC+14, forward over a month end and back over a year start.
+    assert_eq!(
+        window_title("1.5.0.202611301100", 840),
+        "FlexWeek 1.5.0 (dev, 1 Dec)"
+    );
+    assert_eq!(
+        window_title("2.0.0.202701011130", -720),
+        "FlexWeek 2.0.0 (dev, 31 Dec)"
+    );
+    assert_eq!(
+        window_title("2.0.0.202701011200", -720),
+        "FlexWeek 2.0.0 (dev, 1 Jan)"
+    );
+    // Anything that is not a release or a stamped build is shown as it is.
+    for odd in [
+        "1.5.0.20261128",
+        "1.5.0.202613011200",
+        "1.5.0.202611282460",
+        "1.5.202611281432",
+        "1.5.0-rc1",
+    ] {
+        assert_eq!(window_title(odd, 0), format!("FlexWeek {odd}"), "{odd}");
+    }
+}
+
+#[test]
+fn the_offset_from_utc_comes_from_two_reads_of_the_same_moment() {
+    use manage_info_alarms::utc_offset_min;
+    // 18:00 UTC on 29 Nov 2026 is 10:00 in California, 23:30 in India and 18:00 in London.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T10:00:00").unwrap(),
+        -480
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T23:30:00").unwrap(),
+        330
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T18:00:00").unwrap(),
+        0
+    );
+    // The local read a couple of seconds later, over a minute and a year end, is still UTC+1.
+    assert_eq!(
+        utc_offset_min(1_798_761_599, "2027-01-01T01:00:01").unwrap(),
+        60
+    );
+    // The widest zones and a 45-minute one, from 18:00 UTC on 29 Nov 2026.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-30T08:00:00").unwrap(),
+        840
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T06:00:00").unwrap(),
+        -720
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T23:45:00").unwrap(),
+        345
+    );
+    // Reads up to a few minutes apart still land on the zone, either way round.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T10:07:00").unwrap(),
+        -480
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200 + 59, "2026-11-29T09:53:00").unwrap(),
+        -480
+    );
+    // Before 1970 (the epoch itself, west of UTC).
+    assert_eq!(utc_offset_min(0, "1969-12-31T16:00:00").unwrap(), -480);
+    for bad in [
+        "",
+        "2026-11-29",
+        "2026-11-29Tab:00:00",
+        "2026-13-01T00:00:00",
+    ] {
+        let err = utc_offset_min(0, bad).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Value, "{bad:?}");
+    }
+}
