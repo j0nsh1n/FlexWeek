@@ -148,6 +148,8 @@ def test_resetting_the_password_with_the_box_cleared_keeps_nothing(
     window.session.logout()
     wait_until(qapp, lambda: on_sign_in(window) and not window.session.busy)
     assert launches.kept.token() is None
+    # Signing out reopens the sign-in screen, which starts ticked again.
+    assert bridge.keepSignedIn is True
 
     bridge.setKeepSignedIn(False)
     bridge.showReset()
