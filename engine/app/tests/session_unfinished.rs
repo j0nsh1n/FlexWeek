@@ -1401,7 +1401,7 @@ fn plan_asks_before_planning_once_a_week() {
         before_planning(&items, WEEK, None, &json!({})),
         BeforePlanning::Ask {
             body: "1 overdue, 1 left from last week".to_string(),
-            pick: 0,
+            pick: "plan",
         }
     );
     // Asked for another week: this week is still new.
