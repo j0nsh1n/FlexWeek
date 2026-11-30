@@ -327,5 +327,75 @@
   "old": "            acceptedDevices: PointerDevice.AllDevices\n",
   "new": "",
   "test": "desktop/tests/week/test_material_week_zoom.py::test_ctrl_wheel_from_a_pointer_wayland_calls_a_touchpad_still_zooms"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "a refused Save names the last bad field instead of the first",
+  "old": "        if let Some((field, words)) = self.shown_problems(clock)?.into_iter().next() {\n",
+  "new": "        if let Some((field, words)) = self.shown_problems(clock)?.into_iter().last() {\n",
+  "test": "cargo:flexweek-app:views_sheet_block:a_refused_save_names_the_first_bad_field_in_the_order_they_are_drawn"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "a bad end shows twice: in the duration line and under End",
+  "old": "        let line = if !problem.is_empty() {\n            String::new()\n",
+  "new": "        let line = if !problem.is_empty() {\n            problem.clone()\n",
+  "test": "cargo:flexweek-app:views_sheet_block:an_end_before_the_start_names_the_start"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "a refused Next on a bad end does not ask for focus",
+  "old": "            self.refusal_seq += 1;\n",
+  "new": "",
+  "test": "cargo:flexweek-app:views_sheet_block:a_refused_next_on_a_bad_end_sends_focus_to_end"
+ },
+ {
+  "file": "engine/app/src/views/sheet_homework.rs",
+  "name": "a missing homework title has its own wording",
+  "old": "pub const TITLE_PROBLEM: &str = \"Give it a title.\";\n",
+  "new": "pub const TITLE_PROBLEM: &str = \"Give the homework a title.\";\n",
+  "test": "cargo:flexweek-app:views_sheet_homework:a_missing_title_has_one_wording_and_sends_focus_to_the_title"
+ },
+ {
+  "file": "engine/app/src/views/sheet_homework.rs",
+  "name": "homework Next stays ready while the step has a problem",
+  "old": "        put(\"blocked\", json!(!self.shown_problems().is_empty()));\n",
+  "new": "        put(\"blocked\", json!(false));\n",
+  "test": "cargo:flexweek-app:views_sheet_homework:a_missing_title_has_one_wording_and_sends_focus_to_the_title"
+ },
+ {
+  "file": "engine/app/src/session/sheet_check.rs",
+  "name": "the saved-homework title check has its own wording",
+  "old": "pub const HOMEWORK_TITLE_EMPTY: &str = \"Give it a title.\";\n",
+  "new": "pub const HOMEWORK_TITLE_EMPTY: &str = \"Give the homework a title.\";\n",
+  "test": "cargo:flexweek-app:session_sheet_check:a_missing_title_has_the_same_words_in_the_block_and_the_homework_sheet"
+ },
+ {
+  "file": "engine/app/src/views/sheets_core.rs",
+  "name": "a refusal is said aloud on every redraw",
+  "old": "        (Some(now), Some(before)) => now != before,\n",
+  "new": "        (Some(_), Some(_)) => true,\n",
+  "test": "cargo:flexweek-app:views_sheets_core:a_refused_next_or_save_is_said_aloud_once_per_refusal"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "a refused Save with every day unticked does not ask for focus",
+  "old": "        if self.series_days_now().is_empty() {\n            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n            self.step = self.step.map(|_| 1);\n            self.refuse(clock)?;\n",
+  "new": "        if self.series_days_now().is_empty() {\n            self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n            self.step = self.step.map(|_| 1);\n",
+  "test": "cargo:flexweek-app:views_sheet_block:a_refused_save_with_every_day_unticked_sends_focus_to_the_days"
+ },
+ {
+  "file": "engine/app/src/views/sheet_block.rs",
+  "name": "Next checks the times before the days",
+  "old": "            if self.days.is_empty() {\n                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n            if let Some(problem) = self.time_problem(clock)? {\n                self.time_problem = problem;\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n",
+  "new": "            if let Some(problem) = self.time_problem(clock)? {\n                self.time_problem = problem;\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n            if self.days.is_empty() {\n                self.days_problem = BLOCK_DAYS_PROBLEM.to_string();\n                self.refuse(clock)?;\n                return Ok(false);\n            }\n",
+  "test": "cargo:flexweek-app:views_sheet_block:no_days_and_a_bad_end_name_the_days_first_because_they_are_drawn_first"
+ },
+ {
+  "file": "engine/app/src/views/sheet_homework.rs",
+  "name": "a refused homework Save checks the title last",
+  "old": "        if let Some(words) = homework_title_problem(self.title.trim()) {\n",
+  "new": "        if let Some(words) = homework_title_problem(self.title.trim()).filter(|_| false) {\n",
+  "test": "cargo:flexweek-app:views_sheet_homework:a_refused_save_names_the_title_before_the_due_and_the_length"
  }
 ]

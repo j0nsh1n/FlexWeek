@@ -476,3 +476,9 @@ fn homework_sheet_problem_matches_homework_parity_corpus() {
     );
     assert!(refused >= 500, "too few refused homework saves: {refused}");
 }
+
+#[test]
+fn a_missing_title_has_the_same_words_in_the_block_and_the_homework_sheet() {
+    assert_eq!(BLOCK_TITLE_PROBLEM, "Give it a title.");
+    assert_eq!(HOMEWORK_TITLE_EMPTY, "Give it a title.");
+}

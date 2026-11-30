@@ -11,6 +11,8 @@ FocusScope {
     property string placeholder: ""
     property string suffix: ""
     property string accessName: ""
+    // The field's own words are refused: its outline and label are drawn in the error colour.
+    property bool problem: false
     signal textEdited(string value)
 
     implicitHeight: 56
@@ -33,8 +35,8 @@ FocusScope {
         radius: 6
         color: "transparent"
         // Material 3: focus thickens the field's own border in the accent; the label sits in its notch.
-        border.width: input.activeFocus ? 2 : (root.highContrast ? 1.5 : 1)
-        border.color: !root.enabled ? palette.disabledInk : (input.activeFocus ? palette.primary : palette.outline)
+        border.width: input.activeFocus || root.problem ? 2 : (root.highContrast ? 1.5 : 1)
+        border.color: !root.enabled ? palette.disabledInk : (root.problem ? palette.error : (input.activeFocus ? palette.primary : palette.outline))
     }
     Rectangle {
         visible: root.label !== ""
@@ -47,7 +49,7 @@ FocusScope {
             id: labelText
             anchors.centerIn: parent
             text: root.label
-            color: input.activeFocus ? palette.primary : (root.enabled ? palette.inkMuted : palette.disabledInk)
+            color: root.problem ? palette.error : (input.activeFocus ? palette.primary : (root.enabled ? palette.inkMuted : palette.disabledInk))
             font.family: M3Font.family
             font.pixelSize: M3Font.px(12)
             font.weight: 400

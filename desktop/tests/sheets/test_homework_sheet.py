@@ -34,7 +34,7 @@ from desktop.tests.sheets.support_material_sheet_fixtures import (  # noqa: E402
 )
 from desktop.tests.waiting import wait_until  # noqa: E402
 
-TITLE_PROBLEM = "Give the homework a title."
+TITLE_PROBLEM = "Give it a title."
 SHORT = "Give it at least 15 minutes."
 MULTIPLE = "Use a multiple of 15 minutes, such as 15, 30, or 45."
 LONG = "That's more than 24 hours. Split it into parts and add each part as its own homework."
