@@ -84,7 +84,7 @@ from desktop.native.update import (
     sanitize_updates,
 )
 from desktop.native.updater import Updater, apply_update
-from desktop.native.version import VERSION
+from desktop.native.version import VERSION, window_title
 from desktop.native.weekmodel import (
     set_clock_24h,
 )
@@ -157,7 +157,7 @@ class NativeWindow(QObject):
             application.setQuitOnLastWindowClosed(False)
         # Where the window is, until the Material window exists to hold it.
         self.ui_work.connect(self._run_ui_work, Qt.ConnectionType.QueuedConnection)
-        self._title = "FlexWeek"
+        self._title = window_title()
         self._size = QSize(*WINDOW_SIZE)
         self._min_width = WINDOW_MIN_WIDTH
         # show() has been asked for and hide() has not; the faces below follow it.
