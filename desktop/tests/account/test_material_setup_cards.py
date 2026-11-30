@@ -559,7 +559,8 @@ def test_a_new_account_default_that_failed_to_save_is_sent_again_when_setup_fini
     cutoffs: list = []
 
     def request(verb, target, payload, on_success, on_error):
-        if verb == "PUT" and target.startswith("/api/preferences") and "day_cutoff" in (payload or {}):
+        # Study hours' save carries the cutoff on record, still empty after the failure: not a retry.
+        if verb == "PUT" and target.startswith("/api/preferences") and (payload or {}).get("day_cutoff"):
             cutoffs.append(payload["day_cutoff"])
         return real(verb, target, payload, on_success, on_error)
 
