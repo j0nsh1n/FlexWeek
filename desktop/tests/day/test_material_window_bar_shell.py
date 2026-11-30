@@ -257,10 +257,16 @@ def test_the_stage_keeps_its_full_size_and_the_grips_sit_over_the_outer_edge(
     assert _left(stage) + stage.width() == root.property("width"), "no inset on the right"
     assert _top(stage) + stage.height() == root.property("height"), "no inset at the bottom"
     width, height = root.property("width"), root.property("height")
-    sides = {"resizeLeft": (0, None), "resizeRight": (width - 5, None), "resizeBottom": (None, height - 5)}
-    for name, (x, y) in sides.items():
+    # On the left the page starts after the side rail, so the left grip sits over the rail's outer edge.
+    rail = qml(root, "materialRail")
+    sides = {
+        "resizeLeft": (0, None, rail),
+        "resizeRight": (width - 5, None, stage),
+        "resizeBottom": (None, height - 5, stage),
+    }
+    for name, (x, y, under) in sides.items():
         zone = qml(root, name)
-        assert _overlap(_rect(zone), _rect(stage)), f"{name} sits over the page's outer edge"
+        assert _overlap(_rect(zone), _rect(under)), f"{name} sits over the content's outer edge"
         if x is not None:
             assert _left(zone) == x and zone.width() == 5, name
         if y is not None:
