@@ -218,17 +218,23 @@ SheetFrame {
             wanted: root.f.estimate ? root.f.estimate : ""
             onTextEdited: (value) => root.sheets.setText("estimate", value)
         }
-        // What the length reads as, and beside it how much has been focused, right under the box.
-        Row {
+        // What the length reads as, and beside it how much has been focused, right under the box. The
+        // second note drops under the first when they do not fit side by side.
+        Flow {
+            objectName: "homeworkNotes"
+            width: parent.width
             spacing: 16
+            visible: (root.f.estimateLabel ? root.f.estimateLabel : "") !== ""
+                || (root.f.focusedLine ? root.f.focusedLine : "") !== ""
             FieldNote {
-                width: implicitWidth
+                objectName: "homeworkEstimateNote"
+                width: Math.min(implicitWidth, parent.width)
                 theme: root.theme
                 text: root.f.estimateLabel ? root.f.estimateLabel : ""
             }
             FieldNote {
                 objectName: "homeworkFocusedLine"
-                width: implicitWidth
+                width: Math.min(implicitWidth, parent.width)
                 theme: root.theme
                 text: root.f.focusedLine ? root.f.focusedLine : ""
             }

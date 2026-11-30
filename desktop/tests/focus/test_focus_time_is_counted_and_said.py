@@ -209,11 +209,32 @@ def _check_the_buttons_wrap(qapp: QApplication, window: NativeWindow, root, only
     width = float(actions.property("width"))
     if float(actions.property("natural")) <= width + 1:
         pytest.fail("the buttons fit on one line here, so this setup no longer shows wrapping")
-    # They wrapped: not every button is on the first line.
+    # They wrapped: each button takes its own line.
     assert max(float(b.property("y")) for b in buttons) > min(float(b.property("y")) for b in buttons)
     # Every button lies inside the row, and the row stays inside the screen's column.
     assert all(float(b.property("x")) + float(b.property("width")) <= width + 1 for b in buttons)
     assert width <= float(qml(root, "materialFocus").property("width")) - 48 + 1
-    # Same order, left to right then down.
+    # Same order, top to bottom.
     positions = [(float(b.property("y")), float(b.property("x"))) for b in buttons]
     assert positions == sorted(positions)
+    # Each wrapped button sits centred in the column, not against its left edge.
+    for button in buttons:
+        centre = float(button.property("x")) + float(button.property("width")) / 2
+        assert abs(centre - width / 2) <= 1, button.objectName()
+
+
+def test_the_pause_button_keeps_its_width_when_it_turns_into_resume(
+    qapp: QApplication, material_focus_window: NativeWindow
+) -> None:
+    window = material_focus_window
+    root, focus = _open_focus(qapp, window)
+    with rules(window, timer_work_min=2):
+        assert window.session.start_quick_focus() is True
+        pump(qapp)
+        pause = qml(root, "focusPause")
+        running_width = float(pause.property("width"))
+        assert running_width > 0
+        focus.togglePause()
+        pump(qapp)
+        assert str(pause.property("text")) != "Pause"
+        assert float(pause.property("width")) == running_width

@@ -163,9 +163,9 @@ SCREENS: list[Screen] = [
         prepare=_homework_run_to_its_end_narrow,
         checks=(
             "The same ended homework session as focus.material_homework_ended on a 480x720 window at "
-            "Larger text: 'Done for now', 'Homework finished' and 'Take a break' wrap onto a second "
-            "line in that order, left to right then down, and every button lies inside the screen's "
-            "column. The total line under the heading wraps instead of being cut off."
+            "Larger text: 'Done for now', 'Homework finished' and 'Take a break' stack on "
+            "their own lines in that order, each centred, top to bottom, and every button lies "
+            "inside the screen's column. The total line under the heading wraps instead of being cut off."
         ),
         sources=MATERIAL_SOURCES,
         styles=("material",),

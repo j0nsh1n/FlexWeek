@@ -285,3 +285,61 @@ def test_edit_homework_shows_the_minutes_focused_of_the_estimate(
     shell.session.assignments["essay"]["focus_minutes"] = 0
     sheets.editHomework("essay")
     assert sheets.form["focusedLine"] == ""
+
+
+def _notes_sit_as_room_allows(root) -> tuple[float, float]:
+    length = find_named(root, "homeworkEstimateNote")
+    focused = find_named(root, "homeworkFocusedLine")
+    notes = find_named(root, "homeworkNotes")
+    quick = find_named(root, "homeworkQuick")
+    side_by_side = float(length.property("width")) + float(focused.property("width")) + 16 <= float(
+        notes.property("width")
+    )
+    if side_by_side:
+        assert float(focused.property("y")) == float(length.property("y"))
+        assert float(focused.property("x")) >= float(length.property("x")) + float(length.property("width"))
+    else:
+        assert float(focused.property("y")) >= float(length.property("y")) + float(length.property("height"))
+    assert float(quick.property("y")) >= float(notes.property("y")) + float(notes.property("height"))
+    room = float(notes.property("width"))
+    assert float(focused.property("x")) + float(focused.property("width")) <= room + 1
+    return room, float(length.property("width")) + float(focused.property("width"))
+
+
+def test_the_focused_line_sits_beside_the_length_note_and_drops_under_it_when_narrow(
+    qapp: QApplication, shell: NativeWindow, sheets
+) -> None:
+    root = shell._material_page.root
+    shell.session.assignments["essay"]["estimate_min"] = 60
+    shell.session.assignments["essay"]["focus_minutes"] = 25
+    sheets.editHomework("essay")
+    pump(qapp)
+    room, needed = _notes_sit_as_room_allows(root)
+    assert needed + 16 <= room, "a desktop-wide sheet has room for both notes in one row"
+    sheets.forceClose()
+    pump(qapp)
+
+    shell.setMinimumWidth(360)
+    shell.resize(480, 800)
+    shell._material_page.bridge._settings_bridge.setTextSize("larger")
+    pump(qapp)
+    try:
+        sheets.editHomework("essay")
+        pump(qapp)
+        _notes_sit_as_room_allows(root)
+        sheets.forceClose()
+    finally:
+        shell.setMinimumWidth(WINDOW_MIN_WIDTH)
+        shell.resize(1280, 800)
+        pump(qapp)
+
+
+def test_the_notes_row_takes_no_space_while_both_notes_are_empty(
+    qapp: QApplication, shell: NativeWindow, sheets
+) -> None:
+    root = shell._material_page.root
+    sheets.openHomework()
+    sheets.setText("estimate", "")
+    pump(qapp)
+    assert find_named(root, "homeworkNotes").property("visible") is False
+    sheets.forceClose()
