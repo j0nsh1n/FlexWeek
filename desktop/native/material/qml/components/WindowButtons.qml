@@ -33,8 +33,11 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
 
+        // Like a system title bar, the buttons are for the pointer only: Tab never lands on them (it would
+        // leave an open prompt), and the keyboard keeps the system's own window shortcuts.
         IconButton {
             objectName: "materialMinimize"
+            activeFocusOnTab: false
             small: true
             theme: root.theme
             density: root.density
@@ -46,6 +49,7 @@ Item {
         }
         IconButton {
             objectName: "materialMaximize"
+            activeFocusOnTab: false
             small: true
             theme: root.theme
             density: root.density
@@ -57,6 +61,7 @@ Item {
         }
         IconButton {
             objectName: "materialClose"
+            activeFocusOnTab: false
             small: true
             theme: root.theme
             density: root.density

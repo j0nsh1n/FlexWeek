@@ -72,7 +72,8 @@ def test_the_three_buttons_are_named_and_do_what_they_say(
         "Maximize",
         "Close",
     ]
-    assert all(b.property("activeFocusOnTab") for b in (minimize, maximize, close))
+    # Pointer only, as on a system title bar: Tab must stay inside open prompts (test_material_settings_prompts).
+    assert not any(b.property("activeFocusOnTab") for b in (minimize, maximize, close))
     assert _left(minimize) < _left(maximize) < _left(close)
     assert _left(close) > _left(qml(root, "materialMore")), "the buttons come after the header's own tools"
 
