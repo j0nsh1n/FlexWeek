@@ -14,6 +14,11 @@ FocusScope {
     property bool reduceMotion: false
     property bool highContrast: false
     property bool phone: false
+    // The window buttons sit over the right end of the rail, so the brand and the step pills end before them.
+    property real windowButtonsWidth: 0
+    readonly property real barGapX: railInner.x + topBrand.width + 12
+    readonly property real barGapEnd: railInner.x + railInner.width
+                                      - (root.phone ? stepText.width : stepPills.width) - 12
     readonly property int step: bridge ? bridge.setupStep : 0
     // The Study hours step is the tallest and its footer also holds the 10 PM note; it trims the gaps
     // around the scroller so the last card ends clear of the clipped edge at 1280x800.
@@ -50,9 +55,11 @@ FocusScope {
         }
 
         Item {
-            width: Math.min(1080, parent.width - (root.phone ? 32 : 48))
+            id: railInner
+            width: Math.min(1080, parent.width - (root.phone ? 32 : 48) - root.windowButtonsWidth)
             height: parent.height
             anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: -root.windowButtonsWidth / 2
 
             // Brand lockup on left
             Row {
@@ -75,6 +82,10 @@ FocusScope {
                     }
                 }
                 Text {
+                    id: brandName
+                    // At the smallest width the window buttons leave no room for the words beside the pills.
+                    visible: railInner.width - (root.phone ? stepText.width : stepPills.width) - 12
+                             >= 32 + topBrand.spacing + implicitWidth
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Set up FlexWeek"
                     color: m3Palette.inkSurface
@@ -86,6 +97,7 @@ FocusScope {
 
             // Mobile step text
             Text {
+                id: stepText
                 visible: root.phone
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -98,6 +110,7 @@ FocusScope {
 
             // Desktop horizontal step pills
             Row {
+                id: stepPills
                 visible: !root.phone
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter

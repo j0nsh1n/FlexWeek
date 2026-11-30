@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
+from pathlib import Path
 
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from desktop.native.window import NativeWindow
-from desktop.tests.light_app import window  # noqa: F401
+from desktop.tests.light_app import _close, account, open_light_window, window  # noqa: F401
 from desktop.tests.settings.support_material_settings import (
     _bridge,
     _click,
@@ -33,15 +36,22 @@ def test_the_window_draws_its_own_bar_by_default(qapp: QApplication, window: Nat
 
 
 def test_a_saved_system_bar_choice_gives_the_stock_frame_at_the_next_build(
-    qapp: QApplication, window: NativeWindow
+    qapp: QApplication, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path
 ) -> None:
-    assert window._material_page is None, "the page must not exist yet: the choice is read when it is built"
-    look_file().parent.mkdir(parents=True, exist_ok=True)
-    look_file().write_text(json.dumps({"material": {"systemBar": True}}), encoding="utf-8")
-    page = window._ensure_material()
-    assert page is not None
-    assert page.bridge.property("ownBar") is False
-    assert not page.flags() & FRAMELESS
+    # The bridge reads the choice once at build, so the look file must say it before the window opens.
+    made = account(qapp, tmp_path_factory.getbasetemp() / "light-account")
+    look = json.loads(made.look) if made.look else {}
+    look["material"] = {**look.get("material", {}), "systemBar": True}
+    window, api = open_light_window(qapp, tmp_path, replace(made, look=json.dumps(look).encode()))
+    try:
+        page = window._ensure_material()
+        assert page is not None
+        assert page.bridge.property("ownBar") is False
+        assert not page.flags() & FRAMELESS
+    finally:
+        _close(window)
+        api.close()
+        look_file().unlink(missing_ok=True)
 
 
 def test_the_switch_saves_now_and_waits_for_a_restart(qapp: QApplication, window: NativeWindow) -> None:

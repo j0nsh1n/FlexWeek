@@ -1,5 +1,5 @@
-"""The slim window strip over sign-in, the recovery codes and first-run setup: its buttons and drag strip
-sit in a row of their own, so no control of those pages (the setup step pills above all) is under them."""
+"""The window bar over sign-in, the recovery codes and first-run setup: the page runs the full height, and
+the buttons and drag strip sit only where no control or text of the page is (the setup pills above all)."""
 
 # ruff: noqa: F811  (pytest fixtures imported by name)
 
@@ -39,6 +39,10 @@ def _shares_area(a: QRectF, b: QRectF) -> bool:
     return both.width() > 0.5 and both.height() > 0.5
 
 
+def _is_control_or_text(item: QObject) -> bool:
+    return bool(item.property("activeFocusOnTab")) or item.property("text") is not None
+
+
 def _nothing_under_the_strip(window: NativeWindow) -> None:
     root = root_of(window)
     assert root.property("slimBar") is True
@@ -46,9 +50,11 @@ def _nothing_under_the_strip(window: NativeWindow) -> None:
     assert buttons.property("visible") is True and strip.property("visible") is True
     keep_out = [_rect(buttons), _rect(strip)]
     layer = qml(window, "accountLayer")
-    assert _rect(layer).top() >= max(r.bottom() for r in keep_out) - 0.5, "the page starts below the strip"
+    assert _rect(layer).top() == 0, "the page runs the full height, as with the system bar"
     for visual in _everything_under(layer):
         if not visual.isVisible() or visual.width() <= 0 or visual.height() <= 0:
+            continue
+        if not _is_control_or_text(visual):
             continue
         for blocked in keep_out:
             assert not _shares_area(_rect(visual), blocked), str(visual.objectName())

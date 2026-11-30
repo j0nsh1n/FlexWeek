@@ -249,39 +249,24 @@ def test_the_resize_edges_stay_off_the_week_grid_and_drawer_sides(
         assert _left(item) + item.width() <= width - zone.width(), f"{name} must clear the right zone"
 
 
-def _controls_under(item: QObject) -> list[QObject]:
-    """Every visible item below `item` that takes focus: what a press could land on."""
-    found: list[QObject] = []
-    for child in item.childItems():
-        if child.isVisible() and child.width() > 0 and child.height() > 0:
-            if child.property("activeFocusOnTab"):
-                found.append(child)
-            found.extend(_controls_under(child))
-    return found
-
-
-def test_no_edge_zone_touches_a_page_control_on_any_screen(
+def test_the_stage_keeps_its_full_size_and_the_grips_sit_over_the_outer_edge(
     qapp: QApplication, material_window: NativeWindow
 ) -> None:
     root = show_material(qapp, material_window)
-    bridge = material_window._material_page.bridge
-    straight = [qml(root, n) for n in ("resizeBottom", "resizeRight", "resizeLeft")]
-    zones = straight + [qml(root, n) for n in ("resizeBottomLeft", "resizeBottomRight")]
     stage = qml(root, "materialStage")
-    for screen in ("day", "week", "month", "myday", "settings"):
-        bridge.showPage(screen)
-        pump(qapp, 40)
-        controls = _controls_under(stage)
-        assert controls, f"{screen} has controls to check"
-        if screen == "week":
-            controls += [qml(root, "weekCalendarCard"), qml(root, "homeworkDrawer")]
-        for zone in straight:
-            assert not _overlap(_rect(zone), _rect(stage)), f"{zone.objectName()} covers the {screen} page"
-        for control in controls:
-            for zone in zones:
-                assert not _overlap(_rect(zone), _rect(control)), (
-                    f"{zone.objectName()} covers {control.objectName() or control} on {screen}"
-                )
+    assert _left(stage) + stage.width() == root.property("width"), "no inset on the right"
+    assert _top(stage) + stage.height() == root.property("height"), "no inset at the bottom"
+    width, height = root.property("width"), root.property("height")
+    sides = {"resizeLeft": (0, None), "resizeRight": (width - 5, None), "resizeBottom": (None, height - 5)}
+    for name, (x, y) in sides.items():
+        zone = qml(root, name)
+        assert _overlap(_rect(zone), _rect(stage)), f"{name} sits over the page's outer edge"
+        if x is not None:
+            assert _left(zone) == x and zone.width() == 5, name
+        if y is not None:
+            assert _top(zone) == y and zone.height() == 5, name
+    for name in ("resizeBottomLeft", "resizeBottomRight", "resizeTopLeft", "resizeTopRight", "resizeTop"):
+        assert qml(root, name).property("visible") is True, name
 
 
 def test_the_bottom_corners_are_full_grips_and_the_sides_run_down_to_them(

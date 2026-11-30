@@ -635,9 +635,6 @@ Item {
                 anchors.right: parent.right
                 anchors.top: topBar.bottom
                 anchors.bottom: root.phone ? bar.top : parent.bottom
-                // The resize zones own the outer 5 px, so no page control sits under them.
-                anchors.rightMargin: root.ownBar ? resizeEdges.edge : 0
-                anchors.bottomMargin: root.ownBar && !root.phone ? resizeEdges.edge : 0
                 opacity: 1
 
                 StackLayout {
@@ -1155,8 +1152,6 @@ Item {
         id: accountLayer
         objectName: "accountLayer"
         anchors.fill: parent
-        // The slim strip is a row of its own, so no sign-in or setup control sits under the buttons.
-        anchors.topMargin: root.ownBar ? 40 : 0
         z: 100
         active: root.bridge ? root.bridge.account.phase !== "app" : false
         sourceComponent: AccountFlow {
@@ -1165,15 +1160,8 @@ Item {
             density: root.density
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
+            windowButtonsWidth: root.ownBar ? chrome.width : 0
         }
-    }
-    Rectangle {
-        objectName: "materialSlimBackdrop"
-        z: 99
-        visible: root.ownBar && accountLayer.active
-        width: parent.width
-        height: 40
-        color: chromePalette.surface
     }
     // The window bar's own parts sit above every sheet, dialog and scrim so they always work.
     DragArea {
@@ -1185,8 +1173,13 @@ Item {
         y: 0
         height: root.slimBar ? 40 : 64
         // On Focus the strip starts after the Back button so a press on Back never turns into a window move.
-        x: root.slimBar ? (accountLayer.active ? 0 : 72) : rail.width + title.x + title.width
-        width: Math.max(0, (root.slimBar ? root.width : rail.width + tools.x) - x - (root.slimBar ? chrome.width : 0))
+        // Over sign-in and setup it covers only the empty stretch the page leaves in its top row.
+        x: accountLayer.active ? (accountLayer.item ? accountLayer.item.barGapX : 0)
+           : root.slimBar ? 72 : rail.width + title.x + title.width
+        width: accountLayer.active
+               ? Math.max(0, Math.min(accountLayer.item ? accountLayer.item.barGapEnd : root.width,
+                                      root.width - chrome.width) - x)
+               : Math.max(0, (root.slimBar ? root.width : rail.width + tools.x) - x - (root.slimBar ? chrome.width : 0))
     }
     WindowButtons {
         id: chrome
