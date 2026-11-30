@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -20,7 +22,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from desktop.native.window import WINDOW_MIN_WIDTH, NativeWindow  # noqa: E402
 from desktop.tests.day.support_material_window import material_window, qapp  # noqa: E402, F401
-from desktop.tests.light_app import window  # noqa: E402, F401
+from desktop.tests.light_app import _close, account, open_light_window  # noqa: E402
 from desktop.tests.material_support import pump, qml, quick_of, show_material  # noqa: E402
 from desktop.tests.window_support import look_file  # noqa: E402
 
@@ -244,8 +246,56 @@ def test_the_resize_edges_stay_off_the_week_grid_and_drawer_sides(
     for name in ("weekCalendarCard", "homeworkDrawer"):
         item = qml(root, name)
         assert _left(item) + item.width() <= width - zone.width(), f"{name} must clear the right zone"
+
+
+def _controls_under(item: QObject) -> list[QObject]:
+    """Every visible item below `item` that takes focus: what a press could land on."""
+    found: list[QObject] = []
+    for child in item.childItems():
+        if child.isVisible() and child.width() > 0 and child.height() > 0:
+            if child.property("activeFocusOnTab"):
+                found.append(child)
+            found.extend(_controls_under(child))
+    return found
+
+
+def test_no_edge_zone_touches_a_page_control_on_any_screen(
+    qapp: QApplication, material_window: NativeWindow
+) -> None:
+    root = show_material(qapp, material_window)
+    bridge = material_window._material_page.bridge
+    straight = [qml(root, n) for n in ("resizeBottom", "resizeRight", "resizeLeft")]
+    zones = straight + [qml(root, n) for n in ("resizeBottomLeft", "resizeBottomRight")]
+    stage = qml(root, "materialStage")
+    for screen in ("day", "week", "month", "myday", "settings"):
+        bridge.showPage(screen)
+        pump(qapp, 40)
+        controls = _controls_under(stage)
+        assert controls, f"{screen} has controls to check"
+        if screen == "week":
+            controls += [qml(root, "weekCalendarCard"), qml(root, "homeworkDrawer")]
+        for zone in straight:
+            assert not _overlap(_rect(zone), _rect(stage)), f"{zone.objectName()} covers the {screen} page"
+        for control in controls:
+            for zone in zones:
+                assert not _overlap(_rect(zone), _rect(control)), (
+                    f"{zone.objectName()} covers {control.objectName() or control} on {screen}"
+                )
+
+
+def test_the_bottom_corners_are_full_grips_and_the_sides_run_down_to_them(
+    qapp: QApplication, material_window: NativeWindow
+) -> None:
+    root = show_material(qapp, material_window)
+    for name in ("resizeBottomLeft", "resizeBottomRight"):
+        zone = qml(root, name)
+        assert (zone.width(), zone.height()) == (10, 10), name
+    height = quick_of(material_window).height()
+    for name in ("resizeLeft", "resizeRight"):
+        side = qml(root, name)
+        assert _top(side) + side.height() == height - 10, f"{name} meets the corner with no gap"
     bottom = qml(root, "resizeBottom")
-    assert bottom.height() < zone.width(), "the bottom zone is thinner: the grid reaches the bottom edge"
+    assert bottom.height() == 5 and _top(bottom) + bottom.height() == height
 
 
 def test_a_maximized_window_loses_its_edges_and_outline_and_restores_from_the_button_and_the_strip(
@@ -293,15 +343,22 @@ def test_the_slim_strip_on_focus_keeps_back_and_the_buttons_apart_and_back_works
     assert not focus.open, "Back still works"
 
 
-def test_with_the_system_bar_the_header_is_todays_layout(qapp: QApplication, window: NativeWindow) -> None:
-    look_file().parent.mkdir(parents=True, exist_ok=True)
-    look_file().write_text(json.dumps({"material": {"systemBar": True}}), encoding="utf-8")
+def test_with_the_system_bar_the_header_is_todays_layout(
+    qapp: QApplication, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path
+) -> None:
+    # The bridge reads the choice once at build, so the look file must say it before the window opens.
+    made = account(qapp, tmp_path_factory.getbasetemp() / "light-account")
+    look = json.loads(made.look) if made.look else {}
+    look["material"] = {**look.get("material", {}), "systemBar": True}
+    window, api = open_light_window(qapp, tmp_path, replace(made, look=json.dumps(look).encode()))
     try:
         root = show_material(qapp, window)
         window.resize(850, 800)
         pump(qapp, 40)
         _check_the_system_bar_layout(root)
     finally:
+        _close(window)
+        api.close()
         look_file().unlink(missing_ok=True)
 
 
@@ -311,6 +368,9 @@ def _check_the_system_bar_layout(root: QObject) -> None:
     for name in ("materialWindowButtons", "materialDragArea", "materialResizeEdges", "materialFrameOutline"):
         assert qml(root, name).property("visible") is False, name
     assert qml(root, "materialLogo").height() == 0
+    assert _top(qml(root, "accountLayer")) == 0, "sign-in and setup start at the top with the system bar"
+    stage = qml(root, "materialStage")
+    assert _left(stage) + stage.width() == root.property("width"), "no edge inset with the system bar"
     rail, fab = qml(root, "materialRail"), qml(root, "materialFab")
     assert _top(fab) == _top(rail) + 12, "the + is at the top of the rail"
     title, tools = qml(root, "materialTitle"), qml(root, "materialMore").parentItem()

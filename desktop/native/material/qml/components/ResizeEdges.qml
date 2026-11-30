@@ -1,17 +1,14 @@
 import QtQuick
 
 // Thin grab zones on the window's edges and corners. The system does the resizing, so snapping and tiling
-// keep working. They disappear while the window is maximized or full screen.
+// keep working. The shell keeps its content `edge` px clear of them (Main.qml `stage`). They disappear
+// while the window is maximized or full screen.
 Item {
     id: root
     property var bridge
     property bool on: true
     property int edge: 5
     property int corner: 10
-    // The Week grid and the homework drawer reach the bottom edge; the right side keeps an 8 px margin. The
-    // bottom zones are thinner so they take little of the last row, and nothing sits within `edge` of the
-    // right side where a scroll bar or a block could be dragged.
-    property int bottomEdge: 3
     readonly property int visibility: Window.window ? Window.window.visibility : Window.Windowed
     enabled: on && visibility !== Window.Maximized && visibility !== Window.FullScreen
     visible: enabled
@@ -38,7 +35,7 @@ Item {
         bridge: root.bridge
         objectName: "resizeBottom"
         edges: Qt.BottomEdge; cursor: Qt.SizeVerCursor
-        x: root.corner; y: root.height - root.bottomEdge; width: root.width - 2 * root.corner; height: root.bottomEdge
+        x: root.corner; y: root.height - root.edge; width: root.width - 2 * root.corner; height: root.edge
     }
     Zone {
         bridge: root.bridge
@@ -68,12 +65,12 @@ Item {
         bridge: root.bridge
         objectName: "resizeBottomLeft"
         edges: Qt.BottomEdge | Qt.LeftEdge; cursor: Qt.SizeBDiagCursor
-        x: 0; y: root.height - root.bottomEdge; width: root.corner; height: root.bottomEdge
+        x: 0; y: root.height - root.corner; width: root.corner; height: root.corner
     }
     Zone {
         bridge: root.bridge
         objectName: "resizeBottomRight"
         edges: Qt.BottomEdge | Qt.RightEdge; cursor: Qt.SizeFDiagCursor
-        x: root.width - root.corner; y: root.height - root.bottomEdge; width: root.corner; height: root.bottomEdge
+        x: root.width - root.corner; y: root.height - root.corner; width: root.corner; height: root.corner
     }
 }

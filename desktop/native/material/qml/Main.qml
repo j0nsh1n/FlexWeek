@@ -630,10 +630,14 @@ Item {
 
             Item {
                 id: stage
+                objectName: "materialStage"
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: topBar.bottom
                 anchors.bottom: root.phone ? bar.top : parent.bottom
+                // The resize zones own the outer 5 px, so no page control sits under them.
+                anchors.rightMargin: root.ownBar ? resizeEdges.edge : 0
+                anchors.bottomMargin: root.ownBar && !root.phone ? resizeEdges.edge : 0
                 opacity: 1
 
                 StackLayout {
@@ -1198,6 +1202,7 @@ Item {
         bridge: root.bridge
     }
     ResizeEdges {
+        id: resizeEdges
         objectName: "materialResizeEdges"
         z: 202
         anchors.fill: parent
