@@ -17,6 +17,9 @@ def _jobs(text: str) -> list[str]:
 def test_github_actions_runs_codeql_the_checks_and_the_windows_release() -> None:
     names = sorted(path.name for path in (ROOT / ".github/workflows").glob("*.y*ml"))
     assert names == ["codeql.yml", "release-windows.yml", "verify.yml"]
+    verify = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+    runners = re.findall(r"(?m)^\s*runs-on: (\S+)", verify)
+    assert runners and not any(runner.startswith("depot-") for runner in runners), runners
     assert _jobs(WINDOWS.read_text(encoding="utf-8")) == ["windows"]
 
 
