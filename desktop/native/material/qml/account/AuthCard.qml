@@ -23,6 +23,9 @@ FocusScope {
 
     onModeChanged: formInteracted = false
 
+    // Room left at the top for the window bar's drag strip, so scrolled fields never pass under it.
+    property real topClearance: 0
+
     M3Palette { id: palette; theme: root.theme }
 
     SignInShowcase {
@@ -53,9 +56,11 @@ FocusScope {
 
     Flickable {
         id: scroller
+        objectName: "authScroller"
         anchors.left: root.splitLayout ? showcase.right : parent.left
         anchors.right: parent.right
         anchors.top: parent.top
+        anchors.topMargin: root.topClearance
         anchors.bottom: parent.bottom
         contentWidth: width
         contentHeight: Math.max(height, card.implicitHeight + 48)

@@ -32,3 +32,6 @@ ReminderCard 1.0 ReminderCard.qml
 MiniMonth 1.0 MiniMonth.qml
 DatePicker 1.0 DatePicker.qml
 Gallery 1.0 Gallery.qml
+DragArea 1.0 DragArea.qml
+ResizeEdges 1.0 ResizeEdges.qml
+WindowButtons 1.0 WindowButtons.qml

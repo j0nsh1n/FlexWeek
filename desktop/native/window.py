@@ -120,6 +120,9 @@ UPDATE_WAITS_FOR_LEAVING = (
 # How often the window asks the session whether the week should save itself (the waits are in
 # engine/app/src/session/autosave.rs).
 AUTOSAVE_TICK_MS = 500
+
+# Keyed by the engine's answer for the Material window frame: True means FlexWeek draws its own bar.
+_FRAME_FLAGS = {True: Qt.WindowType.FramelessWindowHint, False: Qt.WindowType.Window}
 LAYOUT_TICK_MS = 20_000
 # Leaving the app waits this long, checking this often, for what is unsaved to reach the server.
 LEAVE_WAIT_MS = 5000
@@ -476,6 +479,7 @@ class NativeWindow(QObject):
         page.setTitle(self._title)
         page.setIcon(self._icon)
         page.setMinimumWidth(self._min_width)
+        page.setFlags(page.flags() | _FRAME_FLAGS[page.bridge.ownBar])
         page.resize(self._size)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt virtual

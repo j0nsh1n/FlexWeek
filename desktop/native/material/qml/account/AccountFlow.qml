@@ -12,6 +12,13 @@ FocusScope {
     property string density: "comfortable"
     property bool reduceMotion: false
     property bool highContrast: false
+    // Room the window buttons take at the top right, so a page keeps its top row clear of them.
+    property real windowButtonsWidth: 0
+    // The window bar's strip across the top: sign-in and recovery scroll below it, never under it.
+    property real topClearance: 0
+    // The empty stretch of the page's top row where a window drag may start (x range, in this item).
+    readonly property real barGapX: loader.item && loader.item.barGapX !== undefined ? loader.item.barGapX : 0
+    readonly property real barGapEnd: loader.item && loader.item.barGapEnd !== undefined ? loader.item.barGapEnd : width
     readonly property bool phone: width < 640
     readonly property string phase: bridge ? bridge.phase : "app"
 
@@ -35,6 +42,7 @@ FocusScope {
     Component {
         id: authCard
         AuthCard {
+            topClearance: root.topClearance
             bridge: root.bridge
             theme: root.theme
             density: root.density
@@ -46,6 +54,7 @@ FocusScope {
     Component {
         id: recoveryCard
         RecoveryCard {
+            topClearance: root.topClearance
             bridge: root.bridge
             theme: root.theme
             density: root.density
@@ -57,6 +66,7 @@ FocusScope {
     Component {
         id: setupFlow
         SetupFlow {
+            windowButtonsWidth: root.windowButtonsWidth
             bridge: root.bridge
             theme: root.theme
             density: root.density
