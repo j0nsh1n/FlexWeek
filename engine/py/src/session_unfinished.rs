@@ -3,8 +3,8 @@
 
 use flexweek_app::session::unfinished::{
     ClockNow, HomeworkCountsInput, UnfinishedInput, UnfinishedPlanInput, UnfinishedPreviewInput,
-    homework_counts, left_unfinished_items, overdue_ids, plan_left_skipped, plan_unfinished,
-    unfinished_items, unfinished_preview,
+    before_planning, homework_counts, left_unfinished_items, overdue_ids, plan_left_gate,
+    plan_unfinished, unfinished_items, unfinished_preview,
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -26,6 +26,14 @@ fn req_str<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<&'a str> {
     match map.get(key) {
         Some(Value::String(text)) => Ok(text.as_str()),
         Some(_) => Err(PyTypeError::new_err(format!("{key} must be a string"))),
+        None => Err(PyValueError::new_err(format!("missing {key}"))),
+    }
+}
+
+fn req_bool(map: &Map<String, Value>, key: &str) -> PyResult<bool> {
+    match map.get(key) {
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err(PyTypeError::new_err(format!("{key} must be a boolean"))),
         None => Err(PyValueError::new_err(format!("missing {key}"))),
     }
 }
@@ -222,6 +230,7 @@ fn session_plan_unfinished(args: &str) -> PyResult<String> {
             assignments_basis: req_object_list(&map, "assignments_basis")?,
             assignment_ids: &assignment_ids,
             now: req_clock(&map, "now")?,
+            with_rest: req_bool(&map, "with_rest")?,
         };
         let mut id_iter = new_ids.into_iter();
         let plan = plan_unfinished(input, &mut id_iter).map_err(PyValueError::new_err)?;
@@ -229,9 +238,42 @@ fn session_plan_unfinished(args: &str) -> PyResult<String> {
     })
 }
 
+/// Whether Plan asks "Before planning" first: `{"kind": "go"}` or `{"kind": "ask", "body": ...,
+/// "pick": ...}`. `prefs` is the account's preferences as JSON (null before they arrive).
 #[pyfunction]
-fn session_plan_left_skipped(busy: bool, conflict: bool, pending_save: bool) -> PyResult<bool> {
-    guard(|| Ok(plan_left_skipped(busy, conflict, pending_save)))
+fn session_before_planning(
+    items: &str,
+    week_start: &str,
+    asked_week: Option<&str>,
+    prefs: &str,
+) -> PyResult<String> {
+    guard(|| {
+        let value: Value = serde_json::from_str(items)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let Value::Array(items) = value else {
+            return Err(PyTypeError::new_err("items must be a JSON list"));
+        };
+        let prefs: Value = serde_json::from_str(prefs)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        Ok(before_planning(&items, week_start, asked_week, &prefs)
+            .to_json()
+            .to_string())
+    })
+}
+
+/// Whether "Plan into this week" may start, `{"kind": "go" | "say" | "skip"}` with words to say.
+#[pyfunction]
+fn session_plan_left_gate(
+    busy: bool,
+    planning: bool,
+    conflict: bool,
+    pending_save: bool,
+) -> PyResult<String> {
+    guard(|| {
+        Ok(plan_left_gate(busy, planning, conflict, pending_save)
+            .to_json()
+            .to_string())
+    })
 }
 
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -242,7 +284,8 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         session_unfinished_items,
         session_unfinished_preview,
         session_plan_unfinished,
-        session_plan_left_skipped,
+        session_plan_left_gate,
+        session_before_planning,
     );
     Ok(())
 }
