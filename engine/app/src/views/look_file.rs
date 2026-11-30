@@ -297,6 +297,20 @@ pub fn read_letter_keys(stored: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// FlexWeek draws its own window bar unless the look file explicitly sets `systemBar` to `true`.
+/// This is this computer's choice, so a shared look never carries it.
+pub fn read_system_bar(stored: &Value) -> bool {
+    material_map(stored)
+        .and_then(|map| map.get("systemBar"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// The answer the window asks at build time: true when FlexWeek draws the bar itself.
+pub fn read_own_bar(stored: &Value) -> bool {
+    !read_system_bar(stored)
+}
+
 /// Named material looks kept beside the preset. A broken entry is left out.
 pub fn read_saved_material(stored: &Value) -> Vec<Value> {
     let Some(raw) = material_map(stored)
@@ -432,6 +446,7 @@ pub fn pack_material(
     tier: &str,
     day_side_width: &Value,
     settings_nav_width: &Value,
+    system_bar: bool,
 ) -> EngineResult<Map<String, Value>> {
     let choice_map = choice
         .as_object()
@@ -465,6 +480,9 @@ pub fn pack_material(
         SETTINGS_NAV_RANGE.1,
     ) {
         body.insert("settingsNavWidth".to_string(), json!(width));
+    }
+    if system_bar {
+        body.insert("systemBar".to_string(), Value::Bool(true));
     }
     Ok(body)
 }

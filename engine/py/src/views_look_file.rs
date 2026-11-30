@@ -125,6 +125,22 @@ fn views_look_read_shortcuts(stored: &Bound<'_, PyAny>) -> PyResult<bool> {
 }
 
 #[pyfunction]
+fn views_look_read_system_bar(stored: &Bound<'_, PyAny>) -> PyResult<bool> {
+    guard(|| {
+        let parsed = py_to_value(stored, 0)?;
+        Ok(look_file::read_system_bar(&parsed))
+    })
+}
+
+#[pyfunction]
+fn views_look_read_own_bar(stored: &Bound<'_, PyAny>) -> PyResult<bool> {
+    guard(|| {
+        let parsed = py_to_value(stored, 0)?;
+        Ok(look_file::read_own_bar(&parsed))
+    })
+}
+
+#[pyfunction]
 fn views_look_read_letter_keys(stored: &Bound<'_, PyAny>) -> PyResult<bool> {
     guard(|| {
         let parsed = py_to_value(stored, 0)?;
@@ -175,7 +191,7 @@ fn views_look_read_settings_nav_width(stored: &Bound<'_, PyAny>) -> PyResult<i64
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (choice, advanced, shortcuts, letters, saved, font = "", tier = "", day_side_width = None, settings_nav_width = None))]
+#[pyo3(signature = (choice, advanced, shortcuts, letters, saved, font = "", tier = "", day_side_width = None, settings_nav_width = None, system_bar = false))]
 fn views_look_pack_material(
     choice: &str,
     advanced: &str,
@@ -186,6 +202,7 @@ fn views_look_pack_material(
     tier: &str,
     day_side_width: Option<&Bound<'_, PyAny>>,
     settings_nav_width: Option<&Bound<'_, PyAny>>,
+    system_bar: bool,
 ) -> PyResult<String> {
     guard(|| {
         let parsed_choice = parse_json(choice, "choice")?;
@@ -209,6 +226,7 @@ fn views_look_pack_material(
             tier,
             &day_val,
             &nav_val,
+            system_bar,
         )
         .map_err(raise)?;
         Ok(Value::Object(packed).to_string())
@@ -297,6 +315,8 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         views_look_float_in,
         views_look_read_advanced,
         views_look_read_shortcuts,
+        views_look_read_system_bar,
+        views_look_read_own_bar,
         views_look_read_letter_keys,
         views_look_read_saved_material,
         views_look_advanced_overrides,

@@ -55,6 +55,7 @@ from desktop.native.material.theme import (
     read_saved_material,
     read_settings_nav_width,
     read_shortcuts,
+    read_system_bar,
     scheme,
     store_material,
     stroke_for,
@@ -493,6 +494,7 @@ class MaterialBridge(QObject):
                 read_look_tier(stored),
                 day_side_width=clamped,
                 settings_nav_width=read_settings_nav_width(stored),
+                system_bar=read_system_bar(stored),
             )
             store_material(path, material)
         self.changed.emit()

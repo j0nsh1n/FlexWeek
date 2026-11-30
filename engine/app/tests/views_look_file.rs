@@ -10,8 +10,8 @@ use flexweek_app::views::look_file::{
     design_looks_json, export_document, extract_kept_material, float_in, hex_color,
     import_document, int_in, layouts, layouts_json, merge_material_into_look_file, option_default,
     pack_material, read_advanced, read_day_side_width, read_font, read_letter_keys, read_look_tier,
-    read_material_choice, read_saved_material, read_settings_nav_width, read_shortcuts,
-    sanitize_layout, sanitize_surface,
+    read_material_choice, read_own_bar, read_saved_material, read_settings_nav_width,
+    read_shortcuts, read_system_bar, sanitize_layout, sanitize_surface,
 };
 use flexweek_engine::ErrorKind;
 use serde_json::{Value, json};
@@ -470,6 +470,7 @@ fn pack_material_preserves_valid_optional_fields_and_drops_invalid_ones() {
         "more",
         &json!(360),
         &json!(260),
+        false,
     )
     .unwrap();
     assert_eq!(packed["preset"], "Slate");
@@ -494,6 +495,7 @@ fn pack_material_preserves_valid_optional_fields_and_drops_invalid_ones() {
         "sideways",
         &json!(10),
         &json!(9999),
+        false,
     )
     .unwrap();
     assert_eq!(bad["saved"], json!([{"name": "Saved"}]));
@@ -513,6 +515,7 @@ fn pack_material_preserves_valid_optional_fields_and_drops_invalid_ones() {
         "",
         &json!(true),
         &json!(false),
+        false,
     )
     .unwrap();
     assert!(!bool_widths.contains_key("daySideWidth"));
@@ -528,6 +531,7 @@ fn pack_material_preserves_valid_optional_fields_and_drops_invalid_ones() {
         "",
         &Value::Null,
         &Value::Null,
+        false,
     )
     .unwrap_err();
     assert_eq!(missing_key.kind, ErrorKind::Key);
@@ -808,4 +812,58 @@ fn sanitize_surface_always_opens_material() {
     ] {
         assert_eq!(sanitize_surface(&raw), "material", "{raw}");
     }
+}
+
+#[test]
+fn system_bar_is_off_unless_the_look_file_says_true() {
+    assert!(!read_system_bar(&Value::Null));
+    assert!(!read_system_bar(&json!({})));
+    assert!(!read_system_bar(&json!({"material": {}})));
+    assert!(!read_system_bar(
+        &json!({"material": {"systemBar": "true"}})
+    ));
+    assert!(!read_system_bar(&json!({"material": {"systemBar": 1}})));
+    assert!(!read_system_bar(&json!({"material": {"systemBar": false}})));
+    assert!(read_system_bar(&json!({"material": {"systemBar": true}})));
+
+    assert!(read_own_bar(&Value::Null));
+    assert!(read_own_bar(&json!({"material": {"systemBar": "true"}})));
+    assert!(!read_own_bar(&json!({"material": {"systemBar": true}})));
+}
+
+#[test]
+fn pack_material_writes_system_bar_only_when_on_and_export_never_carries_it() {
+    let choice = Value::Object(read_material_choice(&Value::Null));
+    let adv = Value::Object(advanced_default());
+    let on = pack_material(
+        &choice,
+        &adv,
+        true,
+        false,
+        &json!([]),
+        "",
+        "",
+        &Value::Null,
+        &Value::Null,
+        true,
+    )
+    .unwrap();
+    assert_eq!(on["systemBar"], true);
+    let off = pack_material(
+        &choice,
+        &adv,
+        true,
+        false,
+        &json!([]),
+        "",
+        "",
+        &Value::Null,
+        &Value::Null,
+        false,
+    )
+    .unwrap();
+    assert!(!off.contains_key("systemBar"));
+
+    let doc = export_document(&choice, &adv).unwrap();
+    assert!(!doc.contains("systemBar"));
 }

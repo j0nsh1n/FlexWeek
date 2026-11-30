@@ -393,6 +393,16 @@ def read_shortcuts(stored: object) -> bool:
     return bool(flexweek_engine.views_look_read_shortcuts(stored))
 
 
+def read_system_bar(stored: object) -> bool:
+    """True when this computer uses the system window bar. It starts off: FlexWeek draws its own."""
+    return bool(flexweek_engine.views_look_read_system_bar(stored))
+
+
+def read_own_bar(stored: object) -> bool:
+    """True when FlexWeek draws its own window bar (the engine's answer, read once at build)."""
+    return bool(flexweek_engine.views_look_read_own_bar(stored))
+
+
 def read_letter_keys(stored: object) -> bool:
     """The P, Z and F keys are off unless the look file turns them on. The number keys' own switch does
     not carry over: nobody has used these keys yet, so none starts on."""
@@ -442,6 +452,7 @@ def pack_material(
     tier: str = "",
     day_side_width: int | None = None,
     settings_nav_width: int | None = None,
+    system_bar: bool = False,
 ) -> dict[str, Any]:
     """The `material` object written into the look file."""
     return json.loads(
@@ -455,6 +466,7 @@ def pack_material(
             tier,
             day_side_width,
             settings_nav_width,
+            bool(system_bar),
         )
     )
 

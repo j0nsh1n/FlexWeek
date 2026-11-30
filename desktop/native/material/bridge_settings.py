@@ -71,6 +71,7 @@ from desktop.native.material.theme import (
     read_saved_material,
     read_settings_nav_width,
     read_shortcuts,
+    read_system_bar,
     reading_problems,
     resolved_mode,
     scheme,
@@ -854,6 +855,7 @@ class SettingsBridge(QObject):
         self._draft = copy.deepcopy(self._advanced)
         self._shortcuts = True
         self._letter_keys = False
+        self._system_bar = False
         self._font = ""
         self._tier = ""
         self._nav_width = SETTINGS_NAV_DEFAULT
@@ -965,6 +967,7 @@ class SettingsBridge(QObject):
         self._advanced = read_advanced(stored)
         self._shortcuts = read_shortcuts(stored)
         self._letter_keys = read_letter_keys(stored)
+        self._system_bar = read_system_bar(stored)
         self._font = read_font(stored)
         self._tier = read_look_tier(stored)
         self._nav_width = read_settings_nav_width(stored)
@@ -1458,6 +1461,7 @@ class SettingsBridge(QObject):
             self._tier,
             day_side_width=int(getattr(self._bridge, "daySideWidth", 312)),
             settings_nav_width=self._nav_width,
+            system_bar=self._system_bar,
         )
         store_material(path, material)
         self._bridge._shortcuts = self._shortcuts  # type: ignore[attr-defined]
