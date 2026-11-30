@@ -155,7 +155,7 @@ impl SetupQueue {
 
     /// What happened to the save that carried `sent`. One that failed lost the 10:00 PM a new account
     /// starts with (audit J34), and nothing else writes it again: queue it once more so the next write
-    /// carries it, unless the student has answered the cutoff since. Saves that went through, other
+    /// carries it (it goes out right away), unless the student has answered the cutoff since. Saves that went through, other
     /// answers and other times are not retried here. Returns whether it was queued.
     pub fn retry_new_account_cutoff(&mut self, sent: &Map<String, Value>, kept: bool) -> bool {
         let was_default =
