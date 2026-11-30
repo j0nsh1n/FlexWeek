@@ -757,3 +757,37 @@ fn the_window_bar_shows_a_short_version() {
         assert_eq!(window_title(odd, 0), format!("FlexWeek {odd}"), "{odd}");
     }
 }
+
+#[test]
+fn the_offset_from_utc_comes_from_two_reads_of_the_same_moment() {
+    use manage_info_alarms::utc_offset_min;
+    // 18:00 UTC on 29 Nov 2026 is 10:00 in California, 23:30 in India and 18:00 in London.
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T10:00:00").unwrap(),
+        -480
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T23:30:00").unwrap(),
+        330
+    );
+    assert_eq!(
+        utc_offset_min(1_795_975_200, "2026-11-29T18:00:00").unwrap(),
+        0
+    );
+    // The local read a couple of seconds later, over a minute and a year end, is still UTC+1.
+    assert_eq!(
+        utc_offset_min(1_798_761_599, "2027-01-01T01:00:01").unwrap(),
+        60
+    );
+    // Before 1970 (the epoch itself, west of UTC).
+    assert_eq!(utc_offset_min(0, "1969-12-31T16:00:00").unwrap(), -480);
+    for bad in [
+        "",
+        "2026-11-29",
+        "2026-11-29Tab:00:00",
+        "2026-13-01T00:00:00",
+    ] {
+        let err = utc_offset_min(0, bad).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Value, "{bad:?}");
+    }
+}

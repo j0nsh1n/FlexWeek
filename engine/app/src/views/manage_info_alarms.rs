@@ -631,6 +631,28 @@ pub fn window_title(version: &str, utc_offset_min: i64) -> String {
         .unwrap_or_else(|| format!("FlexWeek {version}"))
 }
 
+/// How far this computer's clock is from UTC, in minutes, from the same moment read twice: `utc_s`
+/// seconds since the epoch and `local` as `YYYY-MM-DDTHH:MM[:SS]` on this computer's clock. Rounded
+/// to a quarter hour, which every time zone is, so the two reads may be a few seconds apart.
+pub fn utc_offset_min(utc_s: i64, local: &str) -> EngineResult<i64> {
+    let bad = || EngineError::value(format!("not a local time: {local:?}"));
+    let date = datetext::day_of(local.get(0..10).ok_or_else(bad)?)?;
+    let hour: i64 = local
+        .get(11..13)
+        .ok_or_else(bad)?
+        .parse()
+        .map_err(|_| bad())?;
+    let minute: i64 = local
+        .get(14..16)
+        .ok_or_else(bad)?
+        .parse()
+        .map_err(|_| bad())?;
+    let epoch = datetext::day_of("1970-01-01")?;
+    let local_min = date.signed_duration_since(epoch).num_days() * 24 * 60 + hour * 60 + minute;
+    let utc_min = utc_s.div_euclid(60);
+    Ok((local_min - utc_min + 7).div_euclid(15) * 15)
+}
+
 fn dev_build_day(version: &str, utc_offset_min: i64) -> Option<(&str, String)> {
     let (base, stamp) = version.rsplit_once('.')?;
     if base.split('.').count() != 3

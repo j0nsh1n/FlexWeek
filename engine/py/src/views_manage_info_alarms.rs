@@ -296,8 +296,13 @@ fn views_help_form(numbers: bool, letters: bool) -> PyResult<String> {
 }
 
 #[pyfunction]
-fn views_window_title(version: &str, utc_offset_min: i64) -> PyResult<String> {
-    guard(|| Ok(manage_info_alarms::window_title(version, utc_offset_min)))
+/// The window bar's words; `utc_s` and `local` are the same moment as epoch seconds and as
+/// `YYYY-MM-DDTHH:MM:SS` on this computer's clock.
+fn views_window_title(version: &str, utc_s: i64, local: &str) -> PyResult<String> {
+    guard(|| {
+        let offset = manage_info_alarms::utc_offset_min(utc_s, local).map_err(raise)?;
+        Ok(manage_info_alarms::window_title(version, offset))
+    })
 }
 
 #[pyfunction]

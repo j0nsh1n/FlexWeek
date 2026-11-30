@@ -8,9 +8,9 @@ and the newest CHANGELOG heading in step, so the two cannot drift.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import flexweek_engine  # type: ignore[import-untyped]
+
+from backend import clock
 
 VERSION = "1.5.0"
 # The developer-build stamps both lines in its build.
@@ -38,6 +38,7 @@ def is_newer(candidate: str, current: str = VERSION) -> bool:
 
 def window_title() -> str:
     """What the window bar says: the name and a version short enough to read there."""
-    offset = datetime.now().astimezone().utcoffset()
-    minutes = int(offset.total_seconds()) // 60 if offset is not None else 0
-    return flexweek_engine.views_window_title(VERSION, minutes)
+    # The engine works out the offset from UTC from the two reads of the same clock.
+    return flexweek_engine.views_window_title(
+        VERSION, int(clock.seconds()), clock.now().isoformat(timespec="seconds")
+    )
