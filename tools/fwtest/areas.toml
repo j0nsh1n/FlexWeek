@@ -374,7 +374,7 @@ paths = [
   "desktop/check_bundle.py", "desktop/finish_linux_bundle.sh", "desktop/package_linux.sh",
   "desktop/smoke_linux_containers.sh", "desktop/smoke_mcp.py", "desktop/readme.py",
   "packaging/", "README.md", "scripts/dev-release.sh",
-  ".depot/workflows/dev-build.yml", ".github/workflows/release-windows.yml",
+  ".github/workflows/dev-build.yml", ".github/workflows/release-windows.yml",
   ".depot/workflows/release-linux.yml", "desktop/tests/updater/release_workflows.py",
 ]
 areas = ["updater"]

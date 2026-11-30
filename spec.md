@@ -750,7 +750,7 @@ effects; Material's Qt Quick window paces its own animations. Nothing loops.
   for Material Week with a real pointer on a hidden display (Xvfb, Openbox,
   xdotool) and uploads the frames and results; CI has no ffmpeg, so there is no
   video. `.github/workflows/codeql.yml` runs CodeQL on Python on GitHub Actions
-  (its action needs a GitHub run). `.depot/workflows/dev-build.yml` publishes the
+  (its action needs a GitHub run). `.github/workflows/dev-build.yml` publishes the
   developer build.
   The generic kit `ci.yml` is not installed: it ran pyright and looked for
   `tests/` at the repo root. Dependabot stays off.
@@ -881,7 +881,7 @@ thread's stack. `verify-engine` runs the harness's and the engine's cargo checks
 the Day and Week tabs under Xvfb (without ffmpeg: the rig keeps its frames and skips the video). On pull requests and
 by hand, `mutate` builds its own engine module and runs the mutation cases under `engine/` over four shards, and
 `mutate-python` runs the rest over six. `verify-python` and `desktop` set `FLEXWEEK_SILENT=1` and upload their flaky
-log as an artifact. `.depot/workflows/dev-build.yml`, started by hand (`scripts/dev-release.sh`), builds the Linux
+log as an artifact. `.github/workflows/dev-build.yml`, started by hand (`scripts/dev-release.sh`), builds the Linux
 tarball from `main` as `<version>.<UTC date and minute>` and publishes it as the `dev` pre-release titled `Developer
 build <version> (<commit7>)`. The build it replaces is kept first as a pre-release tagged `dev-<its commit7>` and
 titled `Developer build <its version> (<its commit7>)`; the kept tag points at the new run's commit, and the old

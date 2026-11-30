@@ -1,7 +1,8 @@
 """Jonathan, 2026-11-24: CI runs on Depot for its parallel runners. GitHub Actions keeps what Depot
 cannot run: CodeQL (its action looks up its own GitHub run) and the Windows installers (Depot has no
 Windows runners). Jonathan, 2026-11-29: the checks (verify.yml) run on GitHub Actions again while
-Depot's billing is sorted out. Nothing runs on both, so a check is never paid for twice."""
+Depot's billing is sorted out, and so does the developer build from 2026-11-30. Nothing runs on
+both, so a check is never paid for twice."""
 
 from __future__ import annotations
 
@@ -14,18 +15,19 @@ def _jobs(text: str) -> list[str]:
     return re.findall(r"(?m)^  ([a-z][a-z0-9_-]*):\n", text.split("\njobs:\n", 1)[1])
 
 
-def test_github_actions_runs_codeql_the_checks_and_the_windows_release() -> None:
+def test_github_actions_runs_codeql_the_checks_the_dev_build_and_the_windows_release() -> None:
     names = sorted(path.name for path in (ROOT / ".github/workflows").glob("*.y*ml"))
-    assert names == ["codeql.yml", "release-windows.yml", "verify.yml"]
-    verify = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
-    runners = re.findall(r"(?m)^\s*runs-on: (\S+)", verify)
-    assert runners and not any(runner.startswith("depot-") for runner in runners), runners
+    assert names == ["codeql.yml", "dev-build.yml", "release-windows.yml", "verify.yml"]
+    for name in ("verify.yml", "dev-build.yml"):
+        text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+        runners = re.findall(r"(?m)^\s*runs-on: (\S+)", text)
+        assert runners and not any(runner.startswith("depot-") for runner in runners), (name, runners)
     assert _jobs(WINDOWS.read_text(encoding="utf-8")) == ["windows"]
 
 
-def test_depot_runs_the_developer_build_and_the_linux_release() -> None:
+def test_depot_runs_the_linux_release() -> None:
     names = sorted(path.name for path in (ROOT / ".depot/workflows").glob("*.y*ml"))
-    assert names == ["dev-build.yml", "release-linux.yml"]
+    assert names == ["release-linux.yml"]
     assert _jobs(LINUX.read_text(encoding="utf-8")) == ["linux"]
     for path in (ROOT / ".depot/workflows").glob("*.y*ml"):
         runners = re.findall(r"(?m)^\s*runs-on: (\S+)", path.read_text(encoding="utf-8"))
