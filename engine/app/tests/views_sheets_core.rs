@@ -81,6 +81,20 @@ fn the_words_python_exports_keep_their_old_values() {
 }
 
 #[test]
+fn the_words_for_an_error_nobody_expected_are_the_ones_jonathan_picked() {
+    let all = words();
+    assert_eq!(
+        all["save_failed"],
+        "Couldn't save. Your changes are still here."
+    );
+    assert_eq!(
+        all["unexpected_problem"],
+        "FlexWeek hit a problem and didn't finish that. Try again, and if it keeps happening, \
+         use Report a problem in Settings > Computer."
+    );
+}
+
+#[test]
 fn one_doubled_week_is_named_with_its_day_and_month() {
     let said = doubled_words("Guitar", &weeks(&["2026-11-09"]), "2026-11-05").unwrap();
     assert_eq!(
@@ -2079,6 +2093,43 @@ fn a_sheet_that_opens_with_the_note_or_keeps_it_or_clears_it_says_nothing() {
     assert_eq!(
         note(json!(""), json!("Wed."), json!("Wed.")),
         json!([set("_noted", json!("Wed."))])
+    );
+}
+
+fn refusal(seq: Value, note: &str, seen: Value) -> Value {
+    run(
+        "refusal_edge",
+        json!({"seq": seq, "note": note, "seen": seen}),
+    )
+}
+
+#[test]
+fn a_refused_next_or_save_is_said_aloud_once_per_refusal() {
+    let announce =
+        |text: &str| json!({"on": "bridge", "call": "_announce", "args": [text], "kwargs": {}});
+    assert_eq!(
+        refusal(json!(2), "Give it a title.", json!(1)),
+        json!([announce("Give it a title."), set("_refused_seen", json!(2))])
+    );
+    assert_eq!(
+        refusal(json!(2), "Give it a title.", json!(2)),
+        json!([set("_refused_seen", json!(2))])
+    );
+}
+
+#[test]
+fn a_sheet_that_opens_or_closes_says_no_refusal() {
+    assert_eq!(
+        refusal(json!(3), "Old words.", Value::Null),
+        json!([set("_refused_seen", json!(3))])
+    );
+    assert_eq!(
+        refusal(Value::Null, "", json!(3)),
+        json!([set("_refused_seen", Value::Null)])
+    );
+    assert_eq!(
+        refusal(json!(4), "", json!(3)),
+        json!([set("_refused_seen", json!(4))])
     );
 }
 

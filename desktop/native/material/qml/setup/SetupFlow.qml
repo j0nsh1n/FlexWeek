@@ -15,6 +15,9 @@ FocusScope {
     property bool highContrast: false
     property bool phone: false
     readonly property int step: bridge ? bridge.setupStep : 0
+    // The Study hours step is the tallest and its footer also holds the 10 PM note; it trims the gaps
+    // around the scroller so the last card ends clear of the clipped edge at 1280x800.
+    readonly property bool tightStep: step === 4
 
     M3Palette { id: m3Palette; theme: root.theme }
 
@@ -230,7 +233,7 @@ FocusScope {
 
             Column {
                 id: head
-                y: root.phone ? 14 : 20
+                y: root.phone ? 14 : 12
                 width: root.cardsWidth
                 spacing: 4
                 Text {
@@ -260,9 +263,9 @@ FocusScope {
                 id: scroller
                 objectName: "setupScroll"
                 anchors.top: head.bottom
-                anchors.topMargin: 14
+                anchors.topMargin: root.tightStep ? 8 : 14
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 8
+                anchors.bottomMargin: root.tightStep ? 0 : 8
                 width: root.cardsWidth
                 contentWidth: width
                 contentHeight: pageHolder.height + 24
@@ -356,6 +359,19 @@ FocusScope {
                 color: m3Palette.error
                 font.family: M3Font.family
                 font.pixelSize: M3Font.px(14)
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+
+            Text {
+                objectName: "setupCutoffNote"
+                width: parent.width
+                visible: text !== ""
+                text: bridge ? bridge.cutoffNote : ""
+                wrapMode: Text.WordWrap
+                color: m3Palette.inkMuted
+                font.family: M3Font.family
+                font.pixelSize: M3Font.px(12)
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }

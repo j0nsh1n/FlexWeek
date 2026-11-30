@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import components 1.0
 
 // The focus timer as the whole window, as in the mockup's `?do=startFocus`. It only draws the
@@ -165,18 +166,57 @@ FocusScope {
             Accessible.name: text
         }
 
+        Text {
+            objectName: "focusTotal"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            text: root.focusBridge ? root.focusBridge.endedTotal : ""
+            color: palette.inkMuted
+            font.family: M3Font.family
+            font.pixelSize: M3Font.px(14)
+            font.weight: 400
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+
         Item {
             width: parent.width
             height: 24
         }
 
-        Row {
+        // One centered row; when the buttons do not fit (a narrow window, Large text) each takes its own
+        // centered line rather than running past the edge.
+        GridLayout {
             id: actions
             objectName: "focusActions"
+            readonly property real natural: {
+                var total = 0
+                var shown = 0
+                for (var index = 0; index < children.length; index++) {
+                    if (children[index].visible) {
+                        total += children[index].width
+                        shown++
+                    }
+                }
+                return total + spacing * Math.max(0, shown - 1)
+            }
+            readonly property int shown: {
+                var count = 0
+                for (var index = 0; index < children.length; index++) {
+                    if (children[index].visible)
+                        count++
+                }
+                return count
+            }
+            readonly property real spacing: 8
+            columns: natural <= parent.width ? Math.max(1, shown) : 1
+            rowSpacing: spacing
+            columnSpacing: spacing
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 8
             function takeFocus() {
-                var order = [start, justTimer, pause, finished]
+                var order = [start, justTimer, pause, doneForNow, finished]
                 for (var index = 0; index < order.length; index++) {
                     if (order[index].visible) {
                         order[index].forceActiveFocus()
@@ -188,6 +228,7 @@ FocusScope {
 
             Button {
                 id: start
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusStart"
                 visible: root.focusBridge ? root.focusBridge.ready : false
                 theme: root.theme
@@ -202,6 +243,7 @@ FocusScope {
 
             Button {
                 id: justTimer
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusJustTimer"
                 visible: root.focusBridge ? root.focusBridge.ready && root.focusBridge.offered : false
                 theme: root.theme
@@ -216,6 +258,7 @@ FocusScope {
 
             Button {
                 id: skip
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusSkip"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -230,6 +273,7 @@ FocusScope {
 
             Button {
                 id: pause
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusPause"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -239,12 +283,14 @@ FocusScope {
                 kind: "filled"
                 icon: root.focusBridge && root.focusBridge.running ? "pause" : "play_arrow"
                 text: root.focusBridge ? root.focusBridge.pauseText : "Pause"
-                width: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + 48
+                // Button sets its width from implicitWidth, so the widest label goes there, not in Layout.
+                implicitWidth: Math.max(pauseWord.width, resumeWord.width) + pause.iconSize + 8 + pause.padH * 2
                 onClicked: root.focusBridge.togglePause()
             }
 
             Button {
                 id: finish
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusFinish"
                 visible: root.focusBridge ? root.focusBridge.active : false
                 theme: root.theme
@@ -258,7 +304,23 @@ FocusScope {
             }
 
             Button {
+                id: doneForNow
+                Layout.alignment: Qt.AlignHCenter
+                objectName: "focusDoneForNow"
+                visible: root.focusBridge ? root.focusBridge.ended : false
+                theme: root.theme
+                density: root.density
+                reduceMotion: root.reduceMotion
+                highContrast: root.highContrast
+                kind: "tonal"
+                text: "Done for now"
+                accessName: "Done for now. End this session and keep the homework open"
+                onClicked: root.focusBridge.doneForNow()
+            }
+
+            Button {
                 id: finished
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusFinished"
                 visible: root.focusBridge ? root.focusBridge.canFinishHomework : false
                 theme: root.theme
@@ -266,13 +328,14 @@ FocusScope {
                 reduceMotion: root.reduceMotion
                 highContrast: root.highContrast
                 kind: "tonal"
-                text: "Finished"
+                text: "Homework finished"
                 accessName: "Mark this homework as finished"
                 onClicked: root.focusBridge.markFinished()
             }
 
             Button {
                 id: takeBreak
+                Layout.alignment: Qt.AlignHCenter
                 objectName: "focusTakeBreak"
                 visible: root.focusBridge ? root.focusBridge.ended : false
                 theme: root.theme
@@ -304,5 +367,29 @@ FocusScope {
     Connections {
         target: root.focusBridge
         function onEndRequested() { endDialog.open = true }
+    }
+
+    // The week's own snackbar sits under this screen, so a notice raised while it is open (a focus phase
+    // ending) is shown here instead. Main hides its copy while this screen is open.
+    Snackbar {
+        id: focusNoticeBar
+        objectName: "focusNotice"
+        maxWidth: Math.max(240, root.width - 48)
+        visible: root.shown && !!root.bridge && root.bridge.snackText !== ""
+        z: 3
+        message: root.bridge ? root.bridge.snackText : ""
+        actionText: root.bridge && root.bridge.snackAction === "UNDO" ? "Undo " + root.bridge.snackSeconds : (root.bridge ? root.bridge.snackAction : "")
+        accessActionText: root.bridge ? root.bridge.snackAction : ""
+        fraction: root.bridge ? root.bridge.snackFraction : 1
+        theme: root.theme
+        density: root.density
+        reduceMotion: root.reduceMotion
+        highContrast: root.highContrast
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        onActionClicked: if (root.bridge && root.bridge.snackAction !== "") root.bridge.snackActed()
+        onPauseRequested: if (root.bridge) root.bridge.pauseSnack()
+        onResumeRequested: if (root.bridge) root.bridge.resumeSnack()
     }
 }

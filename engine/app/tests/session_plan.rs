@@ -110,6 +110,7 @@ fn base_plan_input<'a>(
         earliest_first: false,
         prepared_weeks: None,
         overdue: None,
+        with_rest: false,
     }
 }
 

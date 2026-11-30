@@ -663,6 +663,88 @@ fn next_on_a_blank_title_stays_and_says_to_give_one() {
 }
 
 #[test]
+fn a_missing_title_has_one_wording_and_sends_focus_to_the_title() {
+    let world = world();
+    let mut draft = new_sheet(&world);
+    assert_eq!(shown(&draft, &world)["blocked"], false);
+    assert!(!draft.advance(&world.env()).unwrap());
+    let form = shown(&draft, &world);
+    assert_eq!(form["titleProblem"], "Give it a title.");
+    assert_eq!(form["focusField"], "title");
+    assert_eq!(form["focusNote"], "Give it a title.");
+    assert_eq!(form["focusSeq"], 1);
+    assert_eq!(form["blocked"], true);
+    assert!(!draft.advance(&world.env()).unwrap());
+    assert_eq!(shown(&draft, &world)["focusSeq"], 2);
+    typed(&mut draft, &world, "Essay");
+    assert_eq!(shown(&draft, &world)["blocked"], false);
+}
+
+#[test]
+fn a_refused_due_on_the_when_step_sends_focus_to_the_due_date() {
+    let world = world();
+    let mut draft = new_sheet(&world);
+    typed(&mut draft, &world, "Quiz");
+    draft.advance(&world.env()).unwrap();
+    put(&mut draft, &world, "dueDate", json!("2026-11-25"));
+    assert!(!draft.advance(&world.env()).unwrap());
+    let form = shown(&draft, &world);
+    assert_eq!(form["focusField"], "due");
+    assert_eq!(form["focusNote"], DUE_PASSED);
+    assert_eq!(form["blocked"], true);
+}
+
+#[test]
+fn a_refused_save_names_the_first_bad_field_in_the_order_they_are_drawn() {
+    let world = world();
+    let mut draft = edit(&world, &essay("2026-11-23T10:00", 60));
+    put(&mut draft, &world, "dueDate", json!("2026-11-24"));
+    put(&mut draft, &world, "estimate", json!("10"));
+    assert!(draft.candidate(&world.env()).unwrap().is_none());
+    let form = shown(&draft, &world);
+    assert_eq!(form["focusField"], "due");
+    assert_eq!(form["focusSeq"], 1);
+    put(&mut draft, &world, "dueDate", json!("2026-11-28"));
+    assert!(draft.candidate(&world.env()).unwrap().is_none());
+    let form = shown(&draft, &world);
+    assert_eq!(form["focusField"], "estimate");
+    assert_eq!(form["focusSeq"], 2);
+}
+
+#[test]
+fn a_refused_save_names_the_title_before_the_due_and_the_length() {
+    let world = world();
+    let mut draft = edit(&world, &essay("2026-11-23T10:00", 60));
+    typed(&mut draft, &world, "");
+    put(&mut draft, &world, "dueDate", json!("2026-11-24"));
+    put(&mut draft, &world, "estimate", json!("10"));
+    assert!(draft.candidate(&world.env()).unwrap().is_none());
+    let form = shown(&draft, &world);
+    assert_eq!(form["focusField"], "title");
+    assert_eq!(form["focusNote"], "Give it a title.");
+    assert_eq!(form["focusSeq"], 1);
+}
+
+#[test]
+fn a_title_too_long_to_save_takes_the_sheet_back_to_what_even_with_a_bad_length() {
+    let world = world();
+    let mut draft = new_sheet(&world);
+    typed(&mut draft, &world, &"x".repeat(81));
+    assert!(!draft.advance(&world.env()).unwrap());
+    assert!(!draft.advance(&world.env()).unwrap());
+    put(&mut draft, &world, "estimate", json!("10"));
+    assert_eq!(shown(&draft, &world)["step"], 2);
+    assert!(draft.candidate(&world.env()).unwrap().is_none());
+    let form = shown(&draft, &world);
+    assert_eq!(form["step"], 0);
+    assert_eq!(form["focusField"], "title");
+    assert_eq!(
+        form["focusNote"],
+        "Keep the homework title under 80 characters."
+    );
+}
+
+#[test]
 fn typing_a_title_takes_the_words_about_it_away() {
     let world = world();
     let mut draft = new_sheet(&world);
@@ -1906,4 +1988,33 @@ fn a_sheet_for_a_malformed_assignment_is_refused() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn the_edit_sheet_shows_the_minutes_focused_of_the_estimate() {
+    let world = world();
+    let mut homework = essay("2026-11-08T21:00", 60);
+    homework["focus_minutes"] = json!(25);
+    let draft = edit(&world, &homework);
+    assert_eq!(
+        text(&shown(&draft, &world), "focusedLine"),
+        "Focused 25 of 60 min"
+    );
+}
+
+#[test]
+fn the_edit_sheet_follows_a_changed_estimate_and_shows_nothing_extra_while_none_are_focused() {
+    let world = world();
+    let mut homework = essay("2026-11-08T21:00", 60);
+    homework["focus_minutes"] = json!(25);
+    let mut draft = edit(&world, &homework);
+    put(&mut draft, &world, "estimate", json!("90"));
+    assert_eq!(
+        text(&shown(&draft, &world), "focusedLine"),
+        "Focused 25 of 90 min"
+    );
+    let untouched = edit(&world, &essay("2026-11-08T21:00", 60));
+    assert_eq!(text(&shown(&untouched, &world), "focusedLine"), "");
+    let fresh = new_sheet(&world);
+    assert_eq!(text(&shown(&fresh, &world), "focusedLine"), "");
 }

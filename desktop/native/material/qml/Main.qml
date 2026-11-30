@@ -198,6 +198,8 @@ Item {
     }
 
     readonly property bool sheetOpen: sheetHost.active
+    // A block tells the shell where it was clicked, so the second click of a double-click goes nowhere.
+    function holdAt(scenePoint) { sheetHost.holdAt(scenePoint) }
     onSheetOpenChanged: {
         if (sheetOpen)
             return
@@ -879,7 +881,8 @@ Item {
                 // Never wider than the page; long or several-line notices wrap and the bar grows.
                 maxWidth: Math.max(240, parent.width - 48)
                 objectName: "materialSnackbar"
-                visible: bridge.snackText !== ""
+                // The Focus screen covers this one; it shows the notice itself while it is open.
+                visible: bridge.snackText !== "" && !root.focusOpen
                 z: 3
                 message: bridge.snackText
                 // Undo shows the seconds left; a screen reader says "UNDO" and no number.

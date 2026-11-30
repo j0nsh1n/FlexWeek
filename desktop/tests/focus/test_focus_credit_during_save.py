@@ -66,3 +66,31 @@ def test_focus_time_finished_during_a_save_is_kept(
     item = session.assignments["essay"]
     assert item["focus_minutes"] == 30
     assert item["notes"] == "Cite two sources"
+
+
+def test_an_ended_homework_screen_totals_the_minutes_credited_while_a_save_ran(
+    qapp: QApplication, open_light: Callable[..., NativeWindow], clock: FakeClock  # noqa: F811
+) -> None:
+    made = open_light()
+    session = made.session
+    monday = datetime.fromisoformat(session.week_start)
+    clock.set(monday + timedelta(hours=15))
+    session.add_homework(essay(session))
+    place_on_monday(qapp, session)
+    assert session.start_focus(session.blocks[0]["id"], 0) is True
+    seen: list[int] = []
+    session.focus_changed.connect(lambda: seen.append(session.assignments["essay"].get("focus_minutes", 0)))
+    session.add_homework({**session.assignments["essay"], "notes": "Cite two sources"})
+    session.client.hold()
+    session.save()
+    assert session.busy
+    clock.move(minutes=30)
+    session.tick_focus()
+    assert session.focus["phase"] == "ended"
+    # The session ended before the credit went in, so what the screen read then was not the total.
+    assert seen[-1] == 0
+    session.client.release()
+    settled(qapp, made)
+    # The credit has gone in, and the screen is told so it reads the total again.
+    assert session.assignments["essay"]["focus_minutes"] == 30
+    assert seen[-1] == 30

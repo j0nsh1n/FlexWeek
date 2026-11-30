@@ -148,8 +148,8 @@ SCREENS: list[Screen] = [
         prepare=_before_planning,
         checks=(
             "Before planning at Large text in a 1024 by 640 window: the three choice cards with their lines "
-            "wrapped inside them, Not now picked, and Cancel and Continue side by side inside the card (the "
-            "card stays 560 px wide, so they still fit; nothing is cut off)."
+            "wrapped inside them, Plan into this week picked, and Cancel and Continue side by side inside "
+            "the card (it stays 560 px wide, so they still fit; nothing is cut off)."
         ),
         sources=_SOURCES,
         main=True,

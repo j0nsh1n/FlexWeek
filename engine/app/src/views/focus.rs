@@ -243,6 +243,25 @@ pub fn end_question(
     Ok(question)
 }
 
+/// What the ended session's screen says about the homework: its focused minutes in total, those of this
+/// session included. Nothing unless the session has ended on homework the session holds.
+pub fn ended_total(state: &Value, assignments: &Value) -> EngineResult<String> {
+    if state.is_null() || phase(state)? != "ended" {
+        return Ok(String::new());
+    }
+    let id = get(state, "assignmentId")?.unwrap_or(&Value::Null);
+    let Some(homework) = assignment_for(assignments, id)?.filter(|found| !found.is_null()) else {
+        return Ok(String::new());
+    };
+    let minutes = match get(homework, "focus_minutes")? {
+        Some(found) if truthy(Some(found)) => py_str(found),
+        _ => "0".to_string(),
+    };
+    Ok(format!(
+        "You've focused {minutes} min on this homework in total."
+    ))
+}
+
 /// A session that is gone has nothing left to show: the screen closes with it.
 pub fn refresh_open(open: bool, account_missing: bool) -> bool {
     open && !account_missing

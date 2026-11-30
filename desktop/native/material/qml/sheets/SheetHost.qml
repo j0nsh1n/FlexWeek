@@ -28,6 +28,36 @@ Item {
     // The notice's own visible is false while this host is hidden, so the host reads the text instead.
     visible: active || (sheets !== null && sheets.notice !== "")
 
+    // The Edit sheet opens on the first click of a double-click on a block, so the second click lands on what
+    // the sheet put under that spot. This one area lives as long as the window: a block (which the screen may
+    // rebuild at any time) only tells it where it was clicked, after its sheet has opened.
+    function holdAt(scenePoint) {
+        var spot = root.mapFromItem(null, scenePoint.x, scenePoint.y)
+        var reach = Application.styleHints.mouseDoubleClickDistance
+        // Qt still counts a press reach px away on either axis as a double-click, so both edges are in.
+        guard.x = spot.x - reach
+        guard.y = spot.y - reach
+        guard.width = 2 * reach + 1
+        guard.height = 2 * reach + 1
+        guard.armed = root.kind !== ""
+        guardTimer.restart()
+    }
+
+    MouseArea {
+        id: guard
+        // Set only once the block's sheet is open; any change of sheet (closing, or another opening) ends it.
+        property bool armed: false
+        z: 100000
+        enabled: armed && root.kind !== ""
+        // Qt's own double-click test is per axis, so the area is a square, not a circle.
+        onPressed: (mouse) => mouse.accepted = true
+        Timer {
+            id: guardTimer
+            interval: Application.styleHints.mouseDoubleClickInterval
+            onTriggered: guard.armed = false
+        }
+    }
+
     function inside(item) {
         while (item) {
             if (item === root)
@@ -89,7 +119,10 @@ Item {
         }
     }
     // The Loader builds the new sheet in this same change, so look for it a turn later.
-    onKindChanged: Qt.callLater(function () { if (root.kind !== "" && loader.item) loader.item.focusFirst() })
+    onKindChanged: {
+        guard.armed = false
+        Qt.callLater(function () { if (root.kind !== "" && loader.item) loader.item.focusFirst() })
+    }
     onMenuChanged: if (menu) remember()
 
     Connections {

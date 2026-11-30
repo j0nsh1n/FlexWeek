@@ -20,6 +20,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget  # noqa: E402
 
 from desktop.native import cpu_drawing  # noqa: E402
+from desktop.native.version import VERSION  # noqa: E402
 from desktop.native.window import NativeWindow  # noqa: E402
 from desktop.tests.day.support_material_window import (  # noqa: E402, F401
     material_window,
@@ -81,6 +82,8 @@ def test_material_is_a_qt_quick_window_and_not_a_widget(
     assert material_showing(window)
     assert window.isVisible() and page.isVisible()
     assert (page.width(), page.height()) == (1280, 800)
+    # The window bar names the version, not just the app (J46). A source checkout is a release number.
+    assert page.title() == f"FlexWeek {VERSION}"
 
 
 def test_closing_with_the_tray_off_saves_first_and_quits_once(

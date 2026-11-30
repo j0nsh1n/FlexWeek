@@ -5,9 +5,9 @@
 
 use flexweek_app::views::focus::{
     STEP_CONFIRM_END, STEP_HIDE, STEP_REQUEST_END, STEP_STAY, active, after_start_step, back_step,
-    block_for_start, can_finish_homework, end_question, ended, finish_step, leave_step, note,
-    offered, pause_text, paused, phase, phase_text, ready, refresh_open, remembers_origin,
-    restores_origin, running, skip_hint, time_text, title,
+    block_for_start, can_finish_homework, end_question, ended, ended_total, finish_step,
+    leave_step, note, offered, pause_text, paused, phase, phase_text, ready, refresh_open,
+    remembers_origin, restores_origin, running, skip_hint, time_text, title,
 };
 use flexweek_engine::ErrorKind;
 use serde_json::{Value, json};
@@ -377,4 +377,36 @@ fn a_state_that_is_not_a_dict_raises_what_python_raised() {
     // An empty list is falsy, so `running` stops before it asks for `get`.
     assert!(!running(&json!([])).unwrap());
     assert!(phase(&json!(null)).is_ok());
+}
+
+#[test]
+fn an_ended_session_says_how_many_minutes_the_homework_has_had_in_total() {
+    let held = json!({"essay2": {"completed": false, "focus_minutes": 55}});
+    assert_eq!(
+        ended_total(&ended_state(), &held).unwrap(),
+        "You've focused 55 min on this homework in total."
+    );
+}
+
+#[test]
+fn the_total_is_said_only_for_an_ended_session_on_homework_the_session_holds() {
+    let held = json!({"essay2": {"completed": false, "focus_minutes": 55}});
+    let mut still_running = running_work();
+    still_running["assignmentId"] = json!("essay2");
+    assert_eq!(ended_total(&still_running, &held).unwrap(), "");
+    assert_eq!(ended_total(&none(), &held).unwrap(), "");
+    assert_eq!(
+        ended_total(&ended_state(), &json!({"other": {}})).unwrap(),
+        ""
+    );
+    assert_eq!(ended_total(&ended_state(), &none()).unwrap(), "");
+}
+
+#[test]
+fn homework_with_no_minutes_recorded_yet_totals_zero() {
+    let held = json!({"essay2": {"completed": false}});
+    assert_eq!(
+        ended_total(&ended_state(), &held).unwrap(),
+        "You've focused 0 min on this homework in total."
+    );
 }

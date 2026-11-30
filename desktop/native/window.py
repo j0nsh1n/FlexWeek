@@ -22,6 +22,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     QUrl,
+    Signal,
 )
 from PySide6.QtGui import (
     QCloseEvent,
@@ -83,7 +84,7 @@ from desktop.native.update import (
     sanitize_updates,
 )
 from desktop.native.updater import Updater, apply_update
-from desktop.native.version import VERSION
+from desktop.native.version import VERSION, window_title
 from desktop.native.weekmodel import (
     set_clock_24h,
 )
@@ -136,6 +137,8 @@ class NativeWindow(QObject):
     object owns it, answers for it (show, hide, close, size) and keeps what the app does around it.
     The draw-error page is a separate small window until it gets its own page."""
 
+    ui_work = Signal(object)
+
     def __init__(
         self,
         database: str | Path,
@@ -153,7 +156,8 @@ class NativeWindow(QObject):
             # quits (quit_app, a real close), never Qt's "last window closed".
             application.setQuitOnLastWindowClosed(False)
         # Where the window is, until the Material window exists to hold it.
-        self._title = "FlexWeek"
+        self.ui_work.connect(self._run_ui_work, Qt.ConnectionType.QueuedConnection)
+        self._title = window_title()
         self._size = QSize(*WINDOW_SIZE)
         self._min_width = WINDOW_MIN_WIDTH
         # show() has been asked for and hide() has not; the faces below follow it.
@@ -865,16 +869,28 @@ class NativeWindow(QObject):
         return set_clock_24h((self.session.preferences or {}).get("clock_24h", False) is True)
 
     def _on_account(self, account: object) -> None:
+        self._notice_step = None
+        self._reminder_said = ""
+        self._telling = False
         if account is None:
             self._setup_active = False
             self._setup_checked = False
             self._setup_prefs = {}
             self._setup_work_windows = None
             self._setup_week = False
+            snack = self._snack_bridge()
+            if snack is not None and snack.snackText:
+                snack.note("")
             self._carried = self._read_carried()
             self._apply_appearance()
             self._show_page("authPage")
             return
+        snack = self._snack_bridge()
+        if snack is not None and snack.snackText:
+            snack.note("")
+        bridge = self._account_bridge()
+        if bridge is not None:
+            bridge.clear_auth_feedback()
         self._carry_look()
         self._apply_appearance()
 
@@ -903,13 +919,13 @@ class NativeWindow(QObject):
         progress = (prefs or {}).get("setup")
         if progress is None:
             if session.new_account or (not session.blocks and not session.assignments):
-                self._open_setup(STYLE, first_run=True)
+                self._open_setup(STYLE, first_run=True, new_account=session.new_account)
             return
         if not progress.get("finished_at"):
             step = int(progress.get("step") or STYLE)
             self._open_setup(step, first_run=step <= REMINDERS)
 
-    def _setup_state(self, first_run: bool) -> SetupState:
+    def _setup_state(self, first_run: bool, new_account: bool = False) -> SetupState:
         session = self.session
         prefs = session.preferences or {}
         courses = {str(item.get("course") or "").strip() for item in session.assignments.values()}
@@ -925,11 +941,13 @@ class NativeWindow(QObject):
             week_start=session.week_start,
             subjects=sorted(course for course in courses if course),
             first_run=first_run,
+            new_account=new_account,
         )
 
-    def _open_setup(self, step: int, *, first_run: bool) -> None:
+    def _open_setup(self, step: int, *, first_run: bool, new_account: bool = False) -> None:
         self._setup_active = True
-        state = self._setup_state(first_run)
+        state = self._setup_state(first_run, new_account)
+        self.session.keep_new_account_defaults(new_account)
         if self._material_gave_up:
             return
         page = self._ensure_material(quiet=True)
@@ -1092,6 +1110,10 @@ class NativeWindow(QObject):
         asked, self._telling = self._telling, False
         if not (asked or message not in ROUTINE_STATUS):
             return
+        # Auth, recovery and setup screens own session status while they cover the week shell.
+        account = self._account_bridge()
+        if account is not None and account.owns_status():
+            return
         if snack is not None:
             self._say_in_snack(snack, message)
 
@@ -1101,6 +1123,30 @@ class NativeWindow(QObject):
         if page is None or not self._material_owns():
             return None
         return page.bridge
+
+    def run_on_ui(self, run) -> None:
+        """Runs `run` on the UI thread, from any thread: the way an error raised on a worker is told. Nothing
+        is queued once the window has shut down."""
+        if self._shut_down:
+            return
+        self.ui_work.emit(run)
+
+    def _run_ui_work(self, run) -> None:
+        if self._shut_down:
+            return
+        run()
+
+    def tell_problem(self, words: str) -> None:
+        """An error nobody expected, said on the snackbar of the screen in front of the student."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            self._say_in_snack(snack, words)
+
+    def tell_save_problem(self, words: str) -> None:
+        """A save that failed, said on the open sheet's own notice bar: the sheet covers the snackbar."""
+        snack = self._snack_bridge()
+        if snack is not None:
+            snack.sheets._say(words)
 
     def _say_in_snack(self, snack, message: str) -> None:
         """The same notice is not said twice, and Plan finding nothing new
@@ -1530,58 +1576,66 @@ class NativeWindow(QObject):
 
     def _plan_with_left_over(self, everything: bool = False) -> None:
         items = self._unfinished_items()
-        if not items:
-            if everything:
-                self.session.solve(everything=True)
-            else:
-                self.session.solve()
+        decision = self.session.before_planning(items)
+        if decision["kind"] == "go":
+            self.session.solve(everything=everything)
             return
-        overdue = sum(item.get("left_over_state") == "overdue" for item in items)
-        carried = len(items) - overdue
-        parts = []
-        if overdue:
-            parts.append(f"{overdue} overdue")
-        if carried:
-            parts.append(f"{carried} left from last week")
+        ids = [item["id"] for item in items]
+
+        def asked(answer: Callable[[], None]) -> Callable[[], None]:
+            def run() -> None:
+                self.session.plan_asked_week = self.session.week_start
+                answer()
+
+            return run
+
         def plan_them() -> None:
-            self.session.plan_left([item["id"] for item in items])
+            self.session.plan_left(ids, everything=everything, with_rest=True)
 
         def did_them() -> None:
-            self.session.did_these([item["id"] for item in items])
+            self.session.did_these(ids)
 
         def not_now() -> None:
-            self.session.plan_asked_week = self.session.week_start
+            self._set_notice(decision["not_now_words"], "", None)
 
         page = self._material_shown()
         if page is not None:
             page.bridge.sheets.pose_question(
-                self.before_planning_question(", ".join(parts)),
-                {"plan": plan_them, "did": did_them, "not": not_now, "stay": not_now, "dismiss": not_now},
+                self.before_planning_question(decision["body"], decision["pick"]),
+                {
+                    "plan": plan_them,
+                    "did": asked(did_them),
+                    "not": asked(not_now),
+                    "stay": asked(lambda: None),
+                    "dismiss": asked(lambda: None),
+                },
             )
 
     @staticmethod
-    def before_planning_question(body: str) -> dict:
-        """What Plan asks when homework is left over, for Material's prompt: three choice cards, Not now
-        picked first as the answer that changes nothing (Jonathan, 2026-11-18)."""
+    def before_planning_question(body: str, pick: str = "plan") -> dict:
+        """What Plan asks when homework is left over, for Material's prompt: three choice cards. `pick` is the
+        id of the card picked at first: Plan into this week, or Not now for a student who drags homework in
+        themselves (Jonathan, 2026-11-28 and 2026-11-29)."""
+        cards = [
+            {"id": "plan", "title": "Plan into this week", "line": "Give them times this week."},
+            {
+                "id": "did",
+                "title": "Mark as finished",
+                "line": "You already did them. They leave the list.",
+            },
+            {
+                "id": "not",
+                "title": "Not now",
+                "line": "They stay on the list, and you won't be asked again this week.",
+            },
+        ]
         return {
             "id": "before-planning",
             "title": "Before planning",
             "body": body,
             "answers": [{"id": "stay", "label": "Cancel", "kind": "text"}],
-            "cards": [
-                {"id": "plan", "title": "Plan into this week", "line": "Give them times this week."},
-                {
-                    "id": "did",
-                    "title": "Mark as finished",
-                    "line": "You already did them. They leave the list.",
-                },
-                {
-                    "id": "not",
-                    "title": "Not now",
-                    "line": "They stay on the list, and you won't be asked again this week.",
-                },
-            ],
-            "pick": 2,
+            "cards": cards,
+            "pick": [card["id"] for card in cards].index(pick),
             "confirm": "Continue",
         }
 

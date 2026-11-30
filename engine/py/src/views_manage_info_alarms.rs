@@ -387,6 +387,16 @@ fn views_help_form(numbers: bool, letters: bool) -> PyResult<String> {
 }
 
 #[pyfunction]
+/// The window bar's words; `utc_s` and `local` are the same moment as epoch seconds and as
+/// `YYYY-MM-DDTHH:MM:SS` on this computer's clock.
+fn views_window_title(version: &str, utc_s: i64, local: &str) -> PyResult<String> {
+    guard(|| {
+        let offset = manage_info_alarms::utc_offset_min(utc_s, local).map_err(raise)?;
+        Ok(manage_info_alarms::window_title(version, offset))
+    })
+}
+
+#[pyfunction]
 fn views_about_form(storage_json: &str, logo_url: &str, version: &str) -> PyResult<String> {
     guard(|| {
         let storage = parse_object_or_null(storage_json, "storage")?;
@@ -554,6 +564,7 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         views_with_alarm,
         views_help_form,
         views_about_form,
+        views_window_title,
         views_update_form,
         views_manage_where,
         views_account_form,

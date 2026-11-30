@@ -313,6 +313,10 @@ impl AuthState {
 
     pub fn set_phase(&mut self, value: &str) -> EngineResult<()> {
         self.phase = AuthPhase::parse(value)?;
+        if !self.phase.is_auth() {
+            self.clear_problems();
+            self.status.clear();
+        }
         Ok(())
     }
 
@@ -406,6 +410,8 @@ impl AuthState {
             self.show_problem(&problem);
             return Ok(SubmitAction::Problem);
         }
+        self.clear_problems();
+        self.status.clear();
         Ok(action)
     }
 
@@ -427,6 +433,8 @@ impl AuthState {
         self.copy_label = RECOVERY_COPY.to_string();
         self.save_label = RECOVERY_SAVE.to_string();
         self.recovery_status.clear();
+        self.clear_problems();
+        self.status.clear();
         self.phase = AuthPhase::Recovery;
     }
 
@@ -470,8 +478,27 @@ impl AuthState {
             return false;
         }
         self.phase = AuthPhase::App;
-        self.why_open = false;
+        self.clear_problems();
+        self.status.clear();
         true
+    }
+
+    /// True while an account or setup screen covers the week, so shell snackbars must ignore session status.
+    pub fn owns_status(&self) -> bool {
+        self.phase != AuthPhase::App
+    }
+
+    /// Drops the account screen's status line and every form error; returns true if anything was cleared.
+    pub fn clear_feedback(&mut self) -> bool {
+        let had = !self.status.is_empty()
+            || !self.problems.username.is_empty()
+            || !self.problems.password.is_empty()
+            || !self.problems.recovery.is_empty()
+            || !self.problems.new_password.is_empty()
+            || self.why_open;
+        self.clear_problems();
+        self.status.clear();
+        had
     }
 
     pub fn pose_edited(&mut self, ask: Map<String, Value>, has_done: bool) {

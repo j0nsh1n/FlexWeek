@@ -148,6 +148,7 @@ Rectangle {
                     highContrast: drawer.highContrast
                     title: model.title
                     detail: model.detail
+                    focused: model.focused
                     tag: model.tag
                     tagKind: model.tagKind
                     reason: model.reason

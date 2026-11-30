@@ -15,6 +15,8 @@ Item {
     property var options: []
     property var value
     property string placeholder: ""
+    // The choice is refused: the outline and label are drawn in the error colour.
+    property bool problem: false
     readonly property int count: options ? options.length : 0
     signal picked(var value)
 
@@ -83,8 +85,8 @@ Item {
         radius: 6
         color: "transparent"
         // Material 3: focus thickens the field's own border in the accent; the label sits in its notch.
-        border.width: root.activeFocus || popup.opened ? 2 : (root.highContrast ? 1.5 : 1)
-        border.color: !root.enabled ? pal.disabledInk : (root.activeFocus || popup.opened ? pal.primary : pal.outline)
+        border.width: root.activeFocus || popup.opened || root.problem ? 2 : (root.highContrast ? 1.5 : 1)
+        border.color: !root.enabled ? pal.disabledInk : (root.problem ? pal.error : (root.activeFocus || popup.opened ? pal.primary : pal.outline))
     }
     Rectangle {
         visible: root.label !== ""
@@ -97,7 +99,7 @@ Item {
             id: labelText
             anchors.centerIn: parent
             text: root.label
-            color: root.activeFocus || popup.opened ? pal.primary : (root.enabled ? pal.inkMuted : pal.disabledInk)
+            color: root.problem ? pal.error : (root.activeFocus || popup.opened ? pal.primary : (root.enabled ? pal.inkMuted : pal.disabledInk))
             font.family: M3Font.family
             font.pixelSize: M3Font.px(12)
             font.weight: 400
@@ -171,6 +173,8 @@ Item {
             color: pal.surfaceContainer
             border.width: root.highContrast ? 1.5 : 0
             border.color: pal.outline
+            // Takes presses on the popup's padding so nothing underneath reacts.
+            TapHandler { gesturePolicy: TapHandler.WithinBounds }
         }
         onOpened: root.centreChosen()
         onClosed: root.forceActiveFocus()
@@ -212,11 +216,15 @@ Item {
                     font.weight: row.chosen ? 500 : 400
                 }
                 HoverHandler { id: hoverRow }
-                TapHandler { onTapped: root.choose(index) }
+                // Takes the press, so the click that picks a row never reaches what is under the list.
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: root.choose(index)
+                }
             }
-            Keys.onReturnPressed: root.choose(currentIndex)
-            Keys.onEnterPressed: root.choose(currentIndex)
-            Keys.onSpacePressed: root.choose(currentIndex)
+            Keys.onReturnPressed: (event) => { root.choose(currentIndex); event.accepted = true }
+            Keys.onEnterPressed: (event) => { root.choose(currentIndex); event.accepted = true }
+            Keys.onSpacePressed: (event) => { root.choose(currentIndex); event.accepted = true }
         }
     }
 }
