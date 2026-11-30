@@ -12,6 +12,10 @@ Item {
     // Set before the shell is created. A context property was null by the time these bindings ran.
     property var bridge
     readonly property bool phone: width < 768
+    // FlexWeek draws its own window bar (the switch in Settings is off). Chosen when the window was built.
+    readonly property bool ownBar: bridge ? bridge.ownBar : false
+    // Focus and the sign-in layer have no header, so they get a slim strip with the same buttons.
+    readonly property bool slimBar: focusOpen || accountLayer.active
     readonly property var theme: bridge ? bridge.theme : ({})
     readonly property string density: bridge ? bridge.density : "comfortable"
     readonly property bool reduceMotion: bridge ? bridge.reduceMotion : false
@@ -238,6 +242,47 @@ Item {
             density: root.density
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
+            headerHeight: root.ownBar ? 64 : 0
+            header: Item {
+                id: logoCorner
+                objectName: "materialLogo"
+                anchors.fill: parent
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: "About FlexWeek"
+                Accessible.focusable: true
+                Accessible.onPressAction: root.bridge.sheets.openAbout()
+                Keys.onPressed: (event) => {
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                        root.bridge.sheets.openAbout()
+                        event.accepted = true
+                    }
+                }
+                M3Palette { id: logoPalette; theme: root.theme }
+                M3FocusRing {
+                    anchors.centerIn: parent
+                    width: 48
+                    height: 48
+                    ring: logoPalette.focusRing
+                    ringRadius: 12
+                }
+                Image {
+                    anchors.centerIn: parent
+                    width: 32
+                    height: 32
+                    source: Qt.resolvedUrl("icons/logo.png")
+                    sourceSize.width: 64
+                    sourceSize.height: 64
+                    smooth: true
+                    asynchronous: false
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: root.bridge.sheets.openAbout() }
+                DragHandler {
+                    target: null
+                    onActiveChanged: if (active) root.bridge.moveWindow()
+                }
+            }
 
             Fab {
                 id: railFab
@@ -353,8 +398,8 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 20
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: tools.left
-                    anchors.rightMargin: 12
+                    // Only as wide as the words, so the empty stretch after them can move the window.
+                    width: Math.min(implicitWidth, Math.max(0, tools.x - 12 - x))
                     text: bridge.title
                     color: topPalette.inkSurface
                     font.family: M3Font.heading
@@ -423,7 +468,7 @@ Item {
                 Row {
                     id: tools
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 12 + (root.ownBar ? chrome.width : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     enabled: !root.settingsPromptOpen
@@ -493,6 +538,8 @@ Item {
                     Rectangle {
                         id: clockPill
                         objectName: "materialClockPill"
+                        // The header is full at the smallest window width.
+                        visible: root.width >= 900
                         anchors.verticalCenter: parent.verticalCenter
                         height: 36
                         width: clockText.implicitWidth + 24
@@ -1111,5 +1158,47 @@ Item {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
         }
+    }
+    // The window bar's own parts sit above every sheet, dialog and scrim so they always work.
+    DragArea {
+        id: dragStrip
+        objectName: "materialDragArea"
+        z: 200
+        visible: root.ownBar
+        bridge: root.bridge
+        y: 0
+        height: root.slimBar ? 40 : 64
+        x: root.slimBar ? 0 : rail.width + title.x + title.width
+        width: Math.max(0, (root.slimBar ? root.width : rail.width + tools.x) - x - (root.slimBar ? chrome.width : 0))
+    }
+    WindowButtons {
+        id: chrome
+        objectName: "materialWindowButtons"
+        z: 201
+        visible: root.ownBar
+        anchors.right: parent.right
+        y: ((root.slimBar ? 40 : 64) - height) / 2
+        theme: root.theme
+        density: root.density
+        reduceMotion: root.reduceMotion
+        highContrast: root.highContrast
+        bridge: root.bridge
+    }
+    ResizeEdges {
+        objectName: "materialResizeEdges"
+        z: 202
+        anchors.fill: parent
+        on: root.ownBar
+        bridge: root.bridge
+    }
+    M3Palette { id: chromePalette; theme: root.theme }
+    Rectangle {
+        objectName: "materialFrameOutline"
+        z: 203
+        visible: root.ownBar && !(Window.window && Window.window.visibility === Window.Maximized)
+        anchors.fill: parent
+        color: "transparent"
+        border.width: 1
+        border.color: root.highContrast ? chromePalette.outline : chromePalette.outlineVariant
     }
 }

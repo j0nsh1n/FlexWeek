@@ -7,6 +7,9 @@ Item {
     property bool reduceMotion: false
     property bool highContrast: false
     default property alias destinations: slots.data
+    // The corner above the destinations (the logo when FlexWeek draws its own window bar). Stays out of place().
+    property alias header: headerSlot.data
+    property int headerHeight: 0
 
     implicitWidth: 80
     implicitHeight: 320
@@ -27,6 +30,13 @@ Item {
     }
 
     Item {
+        id: headerSlot
+        width: parent.width
+        height: root.headerHeight
+        visible: root.headerHeight > 0
+    }
+
+    Item {
         id: slots
         anchors.fill: parent
         onChildrenChanged: root.place()
@@ -42,7 +52,7 @@ Item {
             else
                 rest.push(child)
         }
-        var y = 12
+        var y = 12 + root.headerHeight
         for (var r = 0; r < rest.length; r++) {
             var item = rest[r]
             item.x = (width - item.width) / 2
@@ -64,6 +74,7 @@ Item {
         target: M3Font
         function onScaleChanged() { Qt.callLater(root.place) }
     }
+    onHeaderHeightChanged: place()
     onWidthChanged: place()
     onHeightChanged: place()
     Component.onCompleted: place()
