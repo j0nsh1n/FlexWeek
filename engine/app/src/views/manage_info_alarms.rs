@@ -621,6 +621,69 @@ pub fn about_form(storage: &Value, logo_url: &str, version: &str) -> EngineResul
     }))
 }
 
+/// The window bar: "FlexWeek 1.5.0", or "FlexWeek 1.5.0 (dev, 28 Nov)" for a developer build, whose
+/// version carries a UTC build stamp (`1.5.0.202611281432`) too long for the bar. The stamp's day is
+/// shown on this computer's clock, `utc_offset_min` minutes from UTC; a version that is neither shape
+/// is shown as it is.
+pub fn window_title(version: &str, utc_offset_min: i64) -> String {
+    dev_build_day(version, utc_offset_min)
+        .map(|(base, day)| format!("FlexWeek {base} (dev, {day})"))
+        .unwrap_or_else(|| format!("FlexWeek {version}"))
+}
+
+/// How far this computer's clock is from UTC, in minutes, from the same moment read twice: `utc_s`
+/// seconds since the epoch and `local` as `YYYY-MM-DDTHH:MM[:SS]` on this computer's clock. Rounded
+/// to a quarter hour, which every time zone is, so the two reads may be a few seconds apart.
+pub fn utc_offset_min(utc_s: i64, local: &str) -> EngineResult<i64> {
+    let bad = || EngineError::value(format!("not a local time: {local:?}"));
+    let date = datetext::day_of(local.get(0..10).ok_or_else(bad)?)?;
+    let hour: i64 = local
+        .get(11..13)
+        .ok_or_else(bad)?
+        .parse()
+        .map_err(|_| bad())?;
+    let minute: i64 = local
+        .get(14..16)
+        .ok_or_else(bad)?
+        .parse()
+        .map_err(|_| bad())?;
+    let epoch = datetext::day_of("1970-01-01")?;
+    let local_min = date.signed_duration_since(epoch).num_days() * 24 * 60 + hour * 60 + minute;
+    let utc_min = utc_s.div_euclid(60);
+    Ok((local_min - utc_min + 7).div_euclid(15) * 15)
+}
+
+fn dev_build_day(version: &str, utc_offset_min: i64) -> Option<(&str, String)> {
+    let (base, stamp) = version.rsplit_once('.')?;
+    if base.split('.').count() != 3
+        || stamp.len() != 12
+        || !stamp.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let date = datetext::day_of(&format!(
+        "{}-{}-{}",
+        &stamp[0..4],
+        &stamp[4..6],
+        &stamp[6..8]
+    ))
+    .ok()?;
+    let hour: i64 = stamp[8..10].parse().ok()?;
+    let minute: i64 = stamp[10..12].parse().ok()?;
+    if hour > 23 || minute > 59 {
+        return None;
+    }
+    let local = hour * 60 + minute + utc_offset_min;
+    let date = if local < 0 {
+        date.pred_opt()?
+    } else if local >= 24 * 60 {
+        date.succ_opt()?
+    } else {
+        date
+    };
+    Some((base, datetext::day_month(date)))
+}
+
 pub fn update_form(update: &Value, current: &str, state: &Value) -> EngineResult<Value> {
     let update_map = as_dict(update)?;
     let state_map = as_dict(state)?;
