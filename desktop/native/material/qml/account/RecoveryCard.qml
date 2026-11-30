@@ -14,11 +14,16 @@ FocusScope {
     property bool highContrast: false
     property bool phone: false
 
+    // Room left at the top for the window bar's drag strip, so scrolled fields never pass under it.
+    property real topClearance: 0
+
     M3Palette { id: palette; theme: root.theme }
 
     Flickable {
         id: scroller
+        objectName: "recoveryScroller"
         anchors.fill: parent
+        anchors.topMargin: root.topClearance
         contentWidth: width
         contentHeight: Math.max(height, card.implicitHeight + 48)
         clip: true

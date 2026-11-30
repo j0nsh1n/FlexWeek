@@ -1161,6 +1161,7 @@ Item {
             reduceMotion: root.reduceMotion
             highContrast: root.highContrast
             windowButtonsWidth: root.ownBar ? chrome.width : 0
+            topClearance: root.ownBar ? 40 : 0
         }
     }
     // The window bar's own parts sit above every sheet, dialog and scrim so they always work.
