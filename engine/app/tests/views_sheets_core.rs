@@ -81,6 +81,20 @@ fn the_words_python_exports_keep_their_old_values() {
 }
 
 #[test]
+fn the_words_for_an_error_nobody_expected_are_the_ones_jonathan_picked() {
+    let all = words();
+    assert_eq!(
+        all["save_failed"],
+        "Couldn't save. Your changes are still here."
+    );
+    assert_eq!(
+        all["unexpected_problem"],
+        "FlexWeek hit a problem and didn't finish that. Try again, and if it keeps happening, \
+         use Report a problem in Settings > Computer."
+    );
+}
+
+#[test]
 fn one_doubled_week_is_named_with_its_day_and_month() {
     let said = doubled_words("Guitar", &weeks(&["2026-11-09"]), "2026-11-05").unwrap();
     assert_eq!(

@@ -17,6 +17,7 @@ from PySide6.QtGui import QDesktopServices
 
 from backend import clock as wall_clock
 from backend.slots import DAY_END_MIN, SLOT_MIN, hhmm_to_minutes
+from desktop.native import error_log
 from desktop.native.calendar import (
     DAY_FULL,
     DAYS,
@@ -658,7 +659,8 @@ class SheetsBridge(QObject):
     @Slot()
     def save(self) -> None:
         """Add or Save: the sheet's answer, through the session."""
-        self._run(self._plan("save", kind=self._kind))
+        with error_log.saving():
+            self._run(self._plan("save", kind=self._kind))
 
     def _save_homework(self) -> None:
         draft, session = self._homework, self._session
@@ -716,20 +718,21 @@ class SheetsBridge(QObject):
 
     def _answer_save(self, choice: str) -> None:
         """The answer to "Change <name>?": this week's copy alone, or the repeat from this week on."""
-        draft = self._block
-        if draft is None:
-            return
-        if self._session is None:
-            return
-        made = draft.candidate()
-        if made is None:
-            self._publish()
-            return
-        routes = {
-            "repeat": lambda: self._save_repeat(draft, made, draft.save_plan(made)),
-            "copy": lambda: self._save_week_copy(draft, made),
-        }
-        routes[self._plan("answer_save_route", choice=choice)]()
+        with error_log.saving():
+            draft = self._block
+            if draft is None:
+                return
+            if self._session is None:
+                return
+            made = draft.candidate()
+            if made is None:
+                self._publish()
+                return
+            routes = {
+                "repeat": lambda: self._save_repeat(draft, made, draft.save_plan(made)),
+                "copy": lambda: self._save_week_copy(draft, made),
+            }
+            routes[self._plan("answer_save_route", choice=choice)]()
 
     def _save_repeat(self, draft: BlockDraft, made: dict, plan: dict) -> None:
         """A change to a weekly fixed time from this week on, through the repeats the session holds. The
@@ -991,28 +994,29 @@ class SheetsBridge(QObject):
 
     @Slot()
     def saveAlarm(self) -> None:
-        draft, session = self._alarm, self._session
-        if draft is None:
-            return
-        if session is None:
-            return
-        gate = self._plan("save_alarm_gate", kind=self._kind)
-        if gate is None:
-            return
-        if self._wait_for_write(WAIT_SAVE) is not None:
-            return
-        alarms = self._alarms_now()
-        full = self._plan(
-            "alarm_full", existing=draft.existing, alarms=alarms, max_alarms=MAX_ALARMS, full=FULL
-        )
-        if full is not None:
-            self._run(full)
-            return
-        made = draft.candidate()
-        if made is None:
-            self._publish()
-            return
-        self._write_alarms(with_alarm(alarms, made), gate["said"])
+        with error_log.saving():
+            draft, session = self._alarm, self._session
+            if draft is None:
+                return
+            if session is None:
+                return
+            gate = self._plan("save_alarm_gate", kind=self._kind)
+            if gate is None:
+                return
+            if self._wait_for_write(WAIT_SAVE) is not None:
+                return
+            alarms = self._alarms_now()
+            full = self._plan(
+                "alarm_full", existing=draft.existing, alarms=alarms, max_alarms=MAX_ALARMS, full=FULL
+            )
+            if full is not None:
+                self._run(full)
+                return
+            made = draft.candidate()
+            if made is None:
+                self._publish()
+                return
+            self._write_alarms(with_alarm(alarms, made), gate["said"])
 
     @Slot()
     def removeAlarm(self) -> None:
@@ -1292,7 +1296,9 @@ class SheetsBridge(QObject):
         rows = draft.rows
         save = draft.save
         self._close()
-        save(rows)
+        # The sheet is closed before the save, so a failed save puts it back with the rows as edited.
+        with error_log.saving(reopen=lambda: self.open_preview(draft)):
+            save(rows)
 
     @Slot()
     def openUnfinished(self) -> None:
