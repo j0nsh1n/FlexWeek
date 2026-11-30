@@ -978,23 +978,104 @@ fn ending_early_credits_only_a_whole_minute_already_worked() {
             focus::end_early_decision,
             json!({ "focus": work_timer(true), "week_start": WEEK, "prefs": {}, "now_ms": 600_000 })
         ),
-        json!({ "credit": true, "minutes": 10 })
+        json!({ "credit": true, "minutes": 10, "done": 10 })
     );
     assert_eq!(
         call(
             focus::end_early_decision,
             json!({ "focus": work_timer(true), "week_start": WEEK, "prefs": {}, "now_ms": 0 })
         ),
-        json!({ "credit": false, "minutes": 0 })
+        json!({ "credit": false, "minutes": 0, "done": 0 })
     );
     let mut resting = work_timer(true);
     resting["phase"] = json!("break");
+    resting["cycles"] = json!(1);
     assert_eq!(
         call(
             focus::end_early_decision,
             json!({ "focus": resting, "week_start": WEEK, "prefs": {}, "now_ms": 600_000 })
         ),
-        json!({ "credit": false, "minutes": 0 })
+        json!({ "credit": false, "minutes": 0, "done": 30 })
+    );
+}
+
+fn two_minute_timer() -> Value {
+    let mut timer = work_timer(false);
+    timer["workMin"] = json!(2);
+    timer["endsAt"] = json!(120_000);
+    timer["remainingMs"] = json!(120_000);
+    timer
+}
+
+fn end_early_at(state: &Value, now_ms: i64) -> Value {
+    call(
+        focus::end_early_decision,
+        json!({ "focus": state, "week_start": WEEK, "prefs": {}, "now_ms": now_ms }),
+    )
+}
+
+#[test]
+fn a_full_two_minute_session_still_counts_two_minutes_during_the_break_after_it() {
+    let planned = plan(&two_minute_timer(), true, false, &json!({}));
+    assert_eq!(planned["state"]["phase"], "break");
+    let answer = end_early_at(&planned["state"], 1_000 + 30_000);
+    assert_eq!(answer["done"], 2);
+    // The two minutes were credited when the phase ended; Finish must not credit them again.
+    assert_eq!(answer["credit"], false);
+    assert_eq!(answer["minutes"], 0);
+}
+
+#[test]
+fn a_session_skipped_to_its_break_counts_no_minutes_in_the_break() {
+    let planned = plan(&two_minute_timer(), false, false, &json!({}));
+    assert_eq!(planned["state"]["phase"], "break");
+    assert_eq!(end_early_at(&planned["state"], 31_000)["done"], 0);
+}
+
+#[test]
+fn finishing_partway_through_work_counts_the_whole_minutes_done() {
+    let timer = two_minute_timer();
+    assert_eq!(end_early_at(&timer, 59_999)["done"], 0);
+    assert_eq!(end_early_at(&timer, 60_000)["done"], 1);
+    assert_eq!(end_early_at(&timer, 60_000)["credit"], true);
+}
+
+#[test]
+fn a_break_in_another_week_reports_no_minutes_for_a_block() {
+    let planned = plan(&two_minute_timer(), true, false, &json!({}));
+    let answer = call(
+        focus::end_early_decision,
+        json!({ "focus": planned["state"], "week_start": "2026-10-05", "prefs": {}, "now_ms": 31_000 }),
+    );
+    assert_eq!(answer["done"], 0);
+}
+
+#[test]
+fn a_finished_work_phase_says_in_words_that_the_break_started() {
+    let planned = plan(&two_minute_timer(), true, false, &json!({}));
+    assert_eq!(planned["say"], "Focus done, break started.");
+    let mut third = two_minute_timer();
+    third["cycles"] = json!(3);
+    assert_eq!(
+        plan(&third, true, false, &json!({}))["say"],
+        "Focus done, break started."
+    );
+}
+
+#[test]
+fn only_a_finished_work_phase_that_starts_a_break_says_so() {
+    assert!(
+        plan(&two_minute_timer(), false, false, &json!({}))
+            .get("say")
+            .is_none()
+    );
+    let mut resting = two_minute_timer();
+    resting["phase"] = json!("break");
+    assert!(plan(&resting, true, false, &json!({})).get("say").is_none());
+    assert!(
+        plan(&work_timer(true), true, true, &json!({}))
+            .get("say")
+            .is_none()
     );
 }
 
@@ -2438,4 +2519,93 @@ fn only_a_start_that_names_homework_needs_the_overdue_ids() {
     assert_eq!(ask(false, json!(0), json!("essay")), json!(false));
     assert_eq!(ask(false, Value::Null, json!("b1")), json!(false));
     assert_eq!(ask(false, Value::Null, Value::Null), json!(false));
+}
+
+/// The timer as FlexWeek finds it after a restart: kept to the file's shape, then read back.
+fn after_a_restart(state: &Value, now_ms: i64) -> Value {
+    let kept = call(
+        focus::merge_kept,
+        json!({ "entries": [], "account_id": 7, "state": state }),
+    );
+    let payload = kept["entries"][0]["payload"].clone();
+    let decision = call(
+        focus::restore_decision,
+        json!({
+            "saved": payload,
+            "assignments": {},
+            "blocks": [{ "id": "b1", "title": "Essay" }],
+            "prefs": {},
+            "now_ms": now_ms
+        }),
+    );
+    assert_eq!(decision["action"], "active");
+    decision["state"].clone()
+}
+
+#[test]
+fn a_break_after_a_skipped_first_phase_still_names_no_minutes_after_a_restart() {
+    let planned = plan(&work_timer(false), false, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 0);
+}
+
+#[test]
+fn a_break_after_a_skipped_later_phase_still_names_no_minutes_after_a_restart() {
+    let mut second = work_timer(false);
+    second["cycles"] = json!(1);
+    let planned = plan(&second, false, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 0);
+}
+
+#[test]
+fn a_break_after_a_finished_phase_still_names_its_minutes_after_a_restart() {
+    let planned = plan(&two_minute_timer(), true, false, &json!({}));
+    let back = after_a_restart(&planned["state"], 2_000);
+    assert_eq!(end_early_at(&back, 3_000)["done"], 2);
+}
+
+#[test]
+fn a_kept_timer_with_minutes_done_out_of_range_is_dropped() {
+    for bad in [json!(-1), json!(181), json!(true)] {
+        let mut payload = running_payload();
+        payload["phase"] = json!("break");
+        payload["doneMin"] = bad;
+        let text = kept_file(json!({ "7": payload }));
+        assert_eq!(load_text(&text)["entries"], json!([]));
+    }
+}
+
+#[test]
+fn a_break_saved_before_minutes_done_were_kept_names_none_when_no_cycle_completed() {
+    let mut saved = running_payload();
+    saved["phase"] = json!("break");
+    let decision = call(
+        focus::restore_decision,
+        json!({
+            "saved": saved,
+            "assignments": {},
+            "blocks": [{ "id": "b1", "title": "Essay" }],
+            "prefs": {},
+            "now_ms": 2_000
+        }),
+    );
+    assert_eq!(decision["action"], "active");
+    assert_eq!(end_early_at(&decision["state"], 3_000)["done"], 0);
+}
+
+#[test]
+fn a_finished_homework_phase_after_a_skipped_one_names_its_minutes_in_the_break() {
+    // A skipped first phase leaves no minutes; the next one runs to the end on the homework.
+    let skipped = plan(&work_timer(true), false, true, &json!({}));
+    let mut second = skipped["state"].clone();
+    second["phase"] = json!("work");
+    second["running"] = json!(true);
+    let ended = plan(&second, true, true, &json!({}));
+    assert_eq!(ended["state"]["phase"], "ended");
+    let rest = call(
+        focus::take_break_plan,
+        json!({ "focus": ended["state"], "focus_busy": false, "prefs": {}, "now_ms": 2_000 }),
+    );
+    assert_eq!(end_early_at(&rest["state"], 3_000)["done"], 30);
 }

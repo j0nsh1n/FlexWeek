@@ -56,7 +56,17 @@ def overlapped(rows: list[dict]) -> list[dict]:
 
 # "1 h" and "30 min": a number keeps its unit on one line, so a wrapped card never leaves the unit alone.
 LENGTH_GAP = re.compile(r"(\d) (h|min)\b")
-HOMEWORK_ROLES = ("title", "minutes", "blockId", "assignmentId", "detail", "tag", "tagKind", "reason")
+HOMEWORK_ROLES = (
+    "title",
+    "minutes",
+    "blockId",
+    "assignmentId",
+    "detail",
+    "focused",
+    "tag",
+    "tagKind",
+    "reason",
+)
 # The solver's own lines: at most an hour of room is "Cutting it close", at most three is "Tight".
 DANGER_SLACK_MIN = int(flexweek_engine.VIEWS_WEEK_DANGER_SLACK_MIN)
 TIGHT_SLACK_MIN = int(flexweek_engine.VIEWS_WEEK_TIGHT_SLACK_MIN)
@@ -212,6 +222,7 @@ class WeekBridge(QObject):
             moment.minute,
             _steady_ms(),
             FRESH_S,
+            json.dumps(session.assignments),
         )
         self._apply_snapshot()
         self._publish()

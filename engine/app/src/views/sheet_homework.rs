@@ -1354,6 +1354,13 @@ impl HomeworkDraft {
             }),
         );
         put("estimateSuffix", json!("min"));
+        put(
+            "focusedLine",
+            json!(super::week::focused_line(&json!({
+                "focus_minutes": self.original.get("focus_minutes").cloned().unwrap_or(Value::Null),
+                "estimate_min": estimate,
+            }))),
+        );
         put("quickLengths", Value::Array(lengths));
         put("estimateProblem", json!(self.estimate_problem));
         put("spreadShown", json!(self.spread_shown()));

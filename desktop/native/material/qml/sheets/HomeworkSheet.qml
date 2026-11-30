@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import components 1.0
 
 // Add homework (What, When, How long) and Edit homework (one page).
@@ -245,9 +246,36 @@ SheetFrame {
             wanted: root.f.estimate ? root.f.estimate : ""
             onTextEdited: (value) => root.sheets.setText("estimate", value)
         }
-        FieldNote {
-            theme: root.theme
-            text: root.f.estimateLabel ? root.f.estimateLabel : ""
+        // What the length reads as, and beside it how much has been focused, right under the box. Beside
+        // each other they keep 16 px apart; when they do not fit, the second drops under the first with 4 px.
+        GridLayout {
+            id: noteRow
+            objectName: "homeworkLengthNotes"
+            width: parent.width
+            columnSpacing: 16
+            rowSpacing: 4
+            columns: estimateNote.implicitWidth + columnSpacing + focusedNote.implicitWidth <= width ? 2 : 1
+            visible: (root.f.estimateLabel ? root.f.estimateLabel : "") !== ""
+                || (root.f.focusedLine ? root.f.focusedLine : "") !== ""
+            FieldNote {
+                id: estimateNote
+                objectName: "homeworkEstimateNote"
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: noteRow.width
+                theme: root.theme
+                text: root.f.estimateLabel ? root.f.estimateLabel : ""
+            }
+            FieldNote {
+                id: focusedNote
+                objectName: "homeworkFocusedLine"
+                // It takes the rest of the row, so the length note keeps its own width and the gap stays 16:
+                // with nothing filling, the layout spreads spare width between the columns.
+                Layout.fillWidth: true
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: noteRow.width
+                theme: root.theme
+                text: root.f.focusedLine ? root.f.focusedLine : ""
+            }
         }
         SegmentedButton {
             objectName: "homeworkQuick"

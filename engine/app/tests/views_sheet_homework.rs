@@ -1989,3 +1989,32 @@ fn a_sheet_for_a_malformed_assignment_is_refused() {
         .is_err()
     );
 }
+
+#[test]
+fn the_edit_sheet_shows_the_minutes_focused_of_the_estimate() {
+    let world = world();
+    let mut homework = essay("2026-11-08T21:00", 60);
+    homework["focus_minutes"] = json!(25);
+    let draft = edit(&world, &homework);
+    assert_eq!(
+        text(&shown(&draft, &world), "focusedLine"),
+        "Focused 25 of 60 min"
+    );
+}
+
+#[test]
+fn the_edit_sheet_follows_a_changed_estimate_and_shows_nothing_extra_while_none_are_focused() {
+    let world = world();
+    let mut homework = essay("2026-11-08T21:00", 60);
+    homework["focus_minutes"] = json!(25);
+    let mut draft = edit(&world, &homework);
+    put(&mut draft, &world, "estimate", json!("90"));
+    assert_eq!(
+        text(&shown(&draft, &world), "focusedLine"),
+        "Focused 25 of 90 min"
+    );
+    let untouched = edit(&world, &essay("2026-11-08T21:00", 60));
+    assert_eq!(text(&shown(&untouched, &world), "focusedLine"), "");
+    let fresh = new_sheet(&world);
+    assert_eq!(text(&shown(&fresh, &world), "focusedLine"), "");
+}

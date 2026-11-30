@@ -128,16 +128,18 @@ pub fn persist_payload(state: &Value) -> EngineResult<Option<Value>> {
         "endsAt": if running { field("endsAt")? } else { Value::Null },
         "remainingMs": if running { Value::Null } else { field("remainingMs")? },
     });
-    keep_work_minutes(state, &mut payload)?;
+    keep_minutes(state, &mut payload, "workMin")?;
+    keep_minutes(state, &mut payload, "doneMin")?;
     Ok(Some(payload))
 }
 
-/// Carries the running work phase's own length from one shape of the focus state to another.
-fn keep_work_minutes(from: &Value, into: &mut Value) -> EngineResult<()> {
-    if let Some(kept) = get(from, "workMin")?.filter(|value| !value.is_null())
+/// Carries a minute count the timer keeps (`workMin`: the running work phase's own length; `doneMin`:
+/// what a break's Finish names) from one shape of the focus state to another.
+fn keep_minutes(from: &Value, into: &mut Value, key: &str) -> EngineResult<()> {
+    if let Some(kept) = get(from, key)?.filter(|value| !value.is_null())
         && let Value::Object(fields) = into
     {
-        fields.insert("workMin".into(), kept.clone());
+        fields.insert(key.into(), kept.clone());
     }
     Ok(())
 }
@@ -237,7 +239,8 @@ pub fn restore_state(
         fields.insert("remainingMs".into(), json!(0));
         fields.insert("expired".into(), json!(true));
     }
-    keep_work_minutes(saved, &mut state)?;
+    keep_minutes(saved, &mut state, "workMin")?;
+    keep_minutes(saved, &mut state, "doneMin")?;
     Ok(Some(state))
 }
 

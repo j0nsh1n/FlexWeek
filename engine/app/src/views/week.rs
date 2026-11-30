@@ -79,6 +79,8 @@ pub struct ReloadInput<'a> {
     pub clock_minute: i64,
     pub steady_ms: i64,
     pub fresh_s: f64,
+    /// Each homework's minutes focused and its estimate, by id: `{id: {focus_minutes, estimate_min}}`.
+    pub focused: &'a Value,
 }
 
 /// Action plan for dropping a drawer card or moving a block on the grid.
@@ -118,6 +120,16 @@ pub fn bool_pref(prefs: &Value, key: &str, default: bool) -> bool {
         .and_then(|map| map.get(key))
         .and_then(Value::as_bool)
         .unwrap_or(default)
+}
+
+/// "Focused 25 of 60 min" for a homework with minutes focused, else nothing: no line, not "0 of 60".
+pub fn focused_line(homework: &Value) -> String {
+    let focused = homework["focus_minutes"].as_i64().unwrap_or(0);
+    let estimate = homework["estimate_min"].as_i64().unwrap_or(0);
+    if focused <= 0 || estimate <= 0 {
+        return String::new();
+    }
+    format!("Focused {focused} of {estimate} min")
 }
 
 /// One QML block row from a week occurrence. Day and Week share this shape.
@@ -643,6 +655,7 @@ impl WeekView {
             } else {
                 item.block_id.clone()
             };
+            let focused = focused_line(&input.focused[item.assignment_id.as_str()]);
             push_unique(&mut listed_ids, Value::String(key_id));
             homework_rows.push(json!({
                 "title": item.title,
@@ -650,6 +663,7 @@ impl WeekView {
                 "blockId": item.block_id,
                 "assignmentId": item.assignment_id,
                 "detail": parts.join(" · "),
+                "focused": focused,
                 "tag": tag,
                 "tagKind": kind,
                 "reason": item.reason,

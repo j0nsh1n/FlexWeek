@@ -395,6 +395,7 @@ fn reload_builds_days_blocks_drawer_counts_leftovers_and_fresh_tracking() {
         clock_minute: 19 * 60,
         steady_ms: 10_000,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
 
@@ -475,6 +476,7 @@ fn reload_builds_days_blocks_drawer_counts_leftovers_and_fresh_tracking() {
         clock_minute: 19 * 60,
         steady_ms: 10_500,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     let fresh_titles: Vec<&str> = view
@@ -506,6 +508,7 @@ fn reload_builds_days_blocks_drawer_counts_leftovers_and_fresh_tracking() {
         clock_minute: 19 * 60,
         steady_ms: 11_499,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     assert!(
@@ -531,6 +534,7 @@ fn reload_builds_days_blocks_drawer_counts_leftovers_and_fresh_tracking() {
         clock_minute: 19 * 60,
         steady_ms: 11_500,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     assert!(view.block_rows.iter().all(|row| row["fresh"] == false));
@@ -564,6 +568,7 @@ fn reload_hides_weekend_columns_and_resets_when_signed_out() {
         clock_minute: 10 * 60 + 30,
         steady_ms: 1_000,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
 
@@ -610,6 +615,7 @@ fn reload_hides_weekend_columns_and_resets_when_signed_out() {
         clock_minute: 10 * 60 + 30,
         steady_ms: 2_000,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     assert_eq!(view.block_rows[0]["fresh"], false);
@@ -640,6 +646,7 @@ fn reload_marks_past_and_future_weeks_gone_correctly() {
         clock_minute: 9 * 60,
         steady_ms: 1_000,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     assert_eq!(view.block_rows[0]["past"], true);
@@ -664,6 +671,7 @@ fn reload_marks_past_and_future_weeks_gone_correctly() {
         clock_minute: 23 * 60,
         steady_ms: 2_000,
         fresh_s: FRESH_S,
+        focused: &Value::Null,
     })
     .unwrap();
     assert_eq!(view.block_rows[0]["past"], false);
@@ -944,4 +952,50 @@ fn week_nav_state_queues_rapid_shifts_and_does_not_retry_failed_load() {
     nav.load_target("2026-11-02".to_string(), false);
     assert_eq!(nav.begin_flush("2026-11-02", false), None);
     assert_eq!(nav.target_week, None);
+}
+
+#[test]
+fn a_homework_card_shows_the_minutes_focused_of_its_estimate_and_nothing_while_none_are() {
+    let _guard = lock_clock();
+    set_clock_24h(true);
+    let mut view = WeekView::new();
+    let prefs = json!({"clock_24h": true, "show_weekends": true, "dim_completed": true, "drag_step_min": 5});
+    assert!(
+        view.prepare_reload(&prefs, Some("2026-11-02"), true)
+            .unwrap()
+    );
+    let waiting_items = vec![
+        waiting("w1", "History essay", 35, "essay", Some("2026-11-08"), ""),
+        waiting("w2", "Read chapter", 30, "read", Some("2026-11-08"), ""),
+        waiting("w3", "Loose task", 30, "", None, ""),
+    ];
+    // The essay is a 60 minute task with 25 minutes focused; the reading has none yet.
+    let focused = json!({
+        "essay": {"focus_minutes": 25, "estimate_min": 60},
+        "read": {"focus_minutes": 0, "estimate_min": 30},
+    });
+    view.finish_reload(ReloadInput {
+        mode: "light",
+        occurrences: &[],
+        waiting: &waiting_items,
+        missed: &HashSet::new(),
+        needed: &[],
+        plan_can_place: false,
+        uncovered: &[],
+        unfinished: &[],
+        today_iso: "2026-11-05",
+        clock_minute: 19 * 60,
+        steady_ms: 10_000,
+        fresh_s: FRESH_S,
+        focused: &focused,
+    })
+    .unwrap();
+    assert_eq!(view.homework_rows[0]["focused"], "Focused 25 of 60 min");
+    assert_eq!(view.homework_rows[1]["focused"], "");
+    assert_eq!(view.homework_rows[2]["focused"], "");
+    // The line is its own row beside the detail; the detail keeps its words.
+    assert_eq!(
+        view.homework_rows[0]["detail"],
+        "Due Sun 8 Nov · 35\u{00a0}min"
+    );
 }
