@@ -234,6 +234,14 @@ fn stopping_ends_a_running_sync_and_later_calls_fail() {
     let hole = black_hole();
     let (_desktop, phone, desktop_id) = phone_pointing_at(&hole.id, hole.addr);
     let rx = sync_in_thread(&phone.service, &desktop_id, 60_000);
+    let started = Instant::now();
+    while !phone.service.status().syncing {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the sync never started"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     std::thread::sleep(Duration::from_millis(800));
     phone.service.stop();
     let (_, result) = rx

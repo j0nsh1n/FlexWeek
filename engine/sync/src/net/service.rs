@@ -218,13 +218,17 @@ async fn limited<T>(
     let cancel = async {
         let _ = cancelled.wait_for(|count| *count != cancel_base).await;
     };
-    // `stop` cancels and then closes the endpoint, which fails the work too. When both are
-    // ready at once the cancel must win, or a stopped sync reports "unreachable".
+    // `stop` cancels and then closes the endpoint, which fails the work too. The cancel must
+    // win, or a stopped sync reports "unreachable": first when both are ready at once, then
+    // when the work fails on the same poll that `stop` ran during.
     tokio::select! {
         biased;
         () = cancel => Err(NetError::Cancelled),
         result = timeout(Duration::from_millis(deadline_ms), work) => {
-            result.unwrap_or(Err(NetError::Timeout))
+            match result.unwrap_or(Err(NetError::Timeout)) {
+                Err(_) if *cancels.borrow() != cancel_base => Err(NetError::Cancelled),
+                result => result,
+            }
         }
     }
 }
@@ -318,8 +322,8 @@ impl SyncService {
     /// `NetError::Timeout` at `deadline_ms` (callers pass `SYNC_DEADLINE_MS`) and with
     /// `NetError::Cancelled` when `cancel_sync` is called.
     pub fn sync_once(&self, peer_device_id: &str, deadline_ms: u64) -> NetResult<SyncSummary> {
-        self.ctx.check_running()?;
         let base = *self.ctx.cancel.borrow();
+        self.ctx.check_running()?;
         let running = Running::begin(&self.ctx);
         let ctx = self.ctx.clone();
         let result = block_on(async {
@@ -449,8 +453,8 @@ impl SyncService {
         hints: &[SocketAddr],
         deadline_ms: u64,
     ) -> NetResult<PairedHost> {
-        self.ctx.check_running()?;
         let base = *self.ctx.cancel.borrow();
+        self.ctx.check_running()?;
         let ctx = self.ctx.clone();
         block_on(async {
             limited(
@@ -560,6 +564,17 @@ mod tests {
             let result = block_on(limited(&cancel, 0, 60_000, work));
             assert_eq!(result.unwrap_err().kind(), "cancelled");
         }
+    }
+
+    #[test]
+    fn a_cancel_during_the_work_wins_over_the_failure_it_causes() {
+        let cancel = watch::channel(0).0;
+        let work = async {
+            cancel.send_modify(|count| *count += 1);
+            Err::<(), _>(NetError::Unreachable("endpoint closed".into()))
+        };
+        let result = block_on(limited(&cancel, 0, 60_000, work));
+        assert_eq!(result.unwrap_err().kind(), "cancelled");
     }
 
     #[test]
