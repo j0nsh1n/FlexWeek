@@ -119,6 +119,11 @@ preview. Recorded `operation_id` values make a retried write return the first re
   `FLEXWEEK_MCP_TEST_CLOCK_FILE` so a test can move a running helper's clock. The release build does not contain it.
 
 ## Session Handoff
+- 2026-12-06 (AFK run, run sheet `~/.flexweek-ui-harness/scratch/afk-engine-fix/run-sheet.md`): main's engine tests
+  failed on e4188e6b in `net_limits::stopping_ends_a_running_sync_and_later_calls_fail` ("unreachable" for
+  "cancelled"). Cause: `limited` in `engine/sync/src/net/service.rs` raced its cancel against the work, which `stop`
+  also fails by closing the endpoint; the cancel now wins (`biased;`), with unit tests. #242 (CI on GitHub only)
+  still waits for Jonathan.
 - 2026-11-26 (late): P4 done (#199-#210). Run sheet `~/.flexweek-ui-harness/scratch/p4-rest/run.md` (plan.md, DRAFT.md,
   slices/, review/). Next: P5 (each screen's logic in Rust) per the 2.0.0 plan. P4 follow-ups: a timer saved before the
   first weekday changed while signed out is not rebased on restore; a Settings change still queued when signing out is

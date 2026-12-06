@@ -207,22 +207,25 @@ impl Drop for Running<'_> {
     }
 }
 
-/// Ends `work` at the deadline or when `cancel_sync` is called after this point.
+/// Ends `work` at the deadline or when `cancel_sync` or `stop` is called after this point.
 async fn limited<T>(
-    ctx: &Ctx,
+    cancels: &watch::Sender<u64>,
     cancel_base: u64,
     deadline_ms: u64,
     work: impl std::future::Future<Output = NetResult<T>>,
 ) -> NetResult<T> {
-    let mut cancelled = ctx.cancel.subscribe();
+    let mut cancelled = cancels.subscribe();
     let cancel = async {
         let _ = cancelled.wait_for(|count| *count != cancel_base).await;
     };
+    // `stop` cancels and then closes the endpoint, which fails the work too. When both are
+    // ready at once the cancel must win, or a stopped sync reports "unreachable".
     tokio::select! {
+        biased;
+        () = cancel => Err(NetError::Cancelled),
         result = timeout(Duration::from_millis(deadline_ms), work) => {
             result.unwrap_or(Err(NetError::Timeout))
         }
-        () = cancel => Err(NetError::Cancelled),
     }
 }
 
@@ -321,7 +324,7 @@ impl SyncService {
         let ctx = self.ctx.clone();
         let result = block_on(async {
             limited(
-                &ctx,
+                &ctx.cancel,
                 base,
                 deadline_ms,
                 session::sync_with(&ctx, peer_device_id),
@@ -450,7 +453,13 @@ impl SyncService {
         let base = *self.ctx.cancel.borrow();
         let ctx = self.ctx.clone();
         block_on(async {
-            limited(&ctx, base, deadline_ms, pair::pair_dial(&ctx, code, hints)).await
+            limited(
+                &ctx.cancel,
+                base,
+                deadline_ms,
+                pair::pair_dial(&ctx, code, hints),
+            )
+            .await
         })
     }
 
@@ -479,7 +488,7 @@ impl SyncService {
         let ctx = self.ctx.clone();
         let base = *ctx.cancel.borrow();
         let told = block_on(async {
-            limited(&ctx, base, 3_000, session::bye(&ctx, user_id, &peer)).await
+            limited(&ctx.cancel, base, 3_000, session::bye(&ctx, user_id, &peer)).await
         });
         Ok(told.is_ok())
     }
@@ -537,3 +546,27 @@ async fn scan_loop(ctx: Arc<Ctx>, interval: Duration) {
 
 /// The default whole-sync limit, for callers that have no reason to choose another.
 pub const DEFAULT_SYNC_DEADLINE_MS: u64 = SYNC_DEADLINE_MS;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancel_wins_over_work_that_failed_at_the_same_time() {
+        for _ in 0..64 {
+            let cancel = watch::channel(0).0;
+            cancel.send_modify(|count| *count += 1);
+            let work = async { Err::<(), _>(NetError::Unreachable("endpoint closed".into())) };
+            let result = block_on(limited(&cancel, 0, 60_000, work));
+            assert_eq!(result.unwrap_err().kind(), "cancelled");
+        }
+    }
+
+    #[test]
+    fn work_that_ends_without_a_cancel_keeps_its_own_result() {
+        let cancel = watch::channel(0).0;
+        let work = async { Err::<(), _>(NetError::Unreachable("no answer".into())) };
+        let result = block_on(limited(&cancel, 0, 60_000, work));
+        assert_eq!(result.unwrap_err().kind(), "unreachable");
+    }
+}
