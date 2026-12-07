@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Start the Developer build workflow (.github/workflows/dev-build.yml) on GitHub Actions from main and
-# say where to follow it.
+# Start the Developer build workflow (.github/workflows/dev-build.yml) on GitHub Actions from main.
 set -euo pipefail
 
 if ! command -v gh >/dev/null 2>&1; then

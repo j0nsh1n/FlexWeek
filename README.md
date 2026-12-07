@@ -97,7 +97,7 @@ The Linux downloads include a helper that lets an AI assistant you already use (
 - **Planner and storage**: Rust (`engine/`), built into a Python module with PyO3 and maturin; SQLite (rusqlite).
 - **Saved data**: the Rust service answers the window in the same process; there is no server.
 - **Phone app**: Android, Kotlin with Jetpack Compose, calling the same Rust engine through UniFFI; sync uses iroh.
-- **Packaging**: Linux tarball and AppImage and Windows installers (Inno Setup and WiX), all built on GitHub Actions.
+- **Packaging**: Linux tarball, AppImage and Windows installers (Inno Setup and WiX), all built on GitHub Actions.
 
 ## Run from source
 
