@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Start the Developer build workflow on Depot CI from main and say where to follow it. CI moved from
-# GitHub Actions to Depot on 2026-11-24 (.depot/workflows/dev-build.yml).
+# Start the Developer build workflow (.github/workflows/dev-build.yml) on GitHub Actions from main and
+# say where to follow it.
 set -euo pipefail
 
-DEPOT="${DEPOT:-depot}"
-if ! command -v "$DEPOT" >/dev/null 2>&1; then
-    echo "The Depot CLI (depot) is not installed: https://depot.dev/docs/cli/installation" >&2
+if ! command -v gh >/dev/null 2>&1; then
+    echo "The GitHub CLI (gh) is not installed: https://cli.github.com" >&2
     exit 1
 fi
 
-echo "Starting the Developer build workflow on Depot from main..."
-"$DEPOT" ci dispatch --repo j0nsh1n/FlexWeek --workflow dev-build.yml --ref main
+echo "Starting the Developer build workflow on GitHub Actions from main..."
+gh workflow run dev-build.yml --repo j0nsh1n/FlexWeek --ref main
 
-echo "Started. The build takes about 4 minutes on Depot and replaces the dev pre-release."
-echo "Follow it with: $DEPOT ci workflow list --repo j0nsh1n/FlexWeek --name 'Developer build'"
+echo "Started. It replaces the dev pre-release when it finishes."
+echo "Follow it at https://github.com/j0nsh1n/FlexWeek/actions/workflows/dev-build.yml"

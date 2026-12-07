@@ -32,11 +32,12 @@
   `flexweek_engine.NativeCore`; the window still owns Qt callbacks, kept-session files, setup answers and week loading.
   Blocks, homework (#168) and study/protected hours (#178) are checked by the engine. The hours refusal is "Check the
   days and times of your study hours and protected time."
-- CI moved to Depot on 2026-11-24 (#153). `.depot/workflows/verify.yml` runs `engine`, `verify-engine`,
-  `verify-python`, `desktop`, `screens`, `rig`, `mutate` and `mutate-python`; mutation jobs run on pull requests and
-  by hand. GitHub Actions keeps CodeQL and `.github/workflows/release-windows.yml`; #177 skips Windows installer builds
-  for developer-build releases. Linux releases and developer builds run on Depot. `scripts/dev-release.sh` dispatches
-  `dev-build.yml` from main; publishing normally takes about four minutes and replaces the GitHub `dev` pre-release.
+- CI runs on GitHub Actions only (Depot CI from 2026-11-24, #153, until #240/#242 moved it back by 2026-11-30;
+  measured on main, a full check run took about 20 minutes on both). `.github/workflows/verify.yml` runs `engine`,
+  `verify-engine`, `verify-python`, `desktop`, `screens`, `rig`, `mutate`, `mutate-python` and `android`; mutation
+  jobs run on pull requests and by hand. `release-windows.yml` and `release-linux.yml` start when a release is
+  published and skip developer-build releases (#177). `scripts/dev-release.sh` starts `dev-build.yml` from main with
+  `gh workflow run`; it replaces the GitHub `dev` pre-release.
 - Recent fixes on main: the app icon is the dumbbell on a lime rounded square (#172); a working kept session no longer
   flashes the sign-in card (#173); Report a problem opens Jonathan's Google form with version and device details (#174);
   the Android pairing field keeps typed digits in order and draws the grouping space separately (#175). #179 updated
@@ -78,8 +79,7 @@ desktop/{build_*,package_*}  Linux and Windows builds; packaging/ holds AppImage
 android/                the Android phone app (Kotlin + Compose)
 desktop/tests/<area>/, backend/tests/  the Python suites by area (areas.toml in tools/fwtest); light_app.py, waiting.py
 conftest.py             root: every test runs on backend/tests/fake_clock.CLOCK
-.depot/workflows/       Depot CI: verify, dev-build, release-linux
-.github/workflows/      GitHub Actions: codeql, release-windows (Windows installers only)
+.github/workflows/      GitHub Actions: verify, codeql, dev-build, release-windows, release-linux
 ```
 
 ## Domain Model
