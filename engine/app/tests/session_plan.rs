@@ -892,6 +892,50 @@ fn a_waiting_session_already_in_the_shared_next_week_is_replaced_in_place() {
 }
 
 #[test]
+fn a_full_next_week_accepts_a_replace_in_place_move() {
+    let school = locked_block("school", "School", "08:00", 360, &[0]);
+    let mut waiting = flex_block("b-sheet", "sheet", "Math worksheet", 60, &[5, 6]);
+    waiting["earliest"] = json!("2026-09-26T10:00");
+    waiting["missed_days"] = json!([5]);
+    let this_week = vec![school.clone(), waiting.clone()];
+    let mut next_week: Vec<Value> = (0..MAX_WEEK_BLOCKS - 2)
+        .map(|index| flex_block(&format!("f-{index}"), "other", "Other", 30, &[0]))
+        .collect();
+    next_week.push(school.clone());
+    next_week.push(waiting.clone());
+    assert_eq!(next_week.len() as i64, MAX_WEEK_BLOCKS);
+
+    let moved = move_to_next_week(
+        &this_week,
+        &next_week,
+        "b-sheet",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(moved.block_id, "b-sheet");
+    assert_eq!(moved.this_week, vec![school.clone()]);
+    assert_eq!(moved.next_week.len(), MAX_WEEK_BLOCKS as usize);
+    let ids: Vec<&str> = moved
+        .next_week
+        .iter()
+        .map(|block| block["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.iter().filter(|id| **id == "b-sheet").count(), 1);
+    let copy = moved
+        .next_week
+        .iter()
+        .find(|block| block["id"] == "b-sheet")
+        .unwrap();
+    assert_eq!(copy["duration_min"], 60);
+    assert_eq!(copy["days"], json!([0, 1, 2]));
+    assert!(copy.get("start").is_none());
+    assert!(copy.get("earliest").is_none());
+    assert!(copy.get("missed_days").is_none());
+}
+
+#[test]
 fn next_week_sentences() {
     set_clock_24h(true);
     assert_eq!(

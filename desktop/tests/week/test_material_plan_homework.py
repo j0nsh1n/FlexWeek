@@ -1329,7 +1329,7 @@ def test_on_a_weekend_place_now_offers_next_week(qapp, window) -> None:
 def test_a_past_or_future_week_never_offers_next_week(qapp, window, offset: int) -> None:
     root = _reset(window, qapp)
     hours = _with_study_hours(
-        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+        window, qapp, [{"days": [0], "start": "20:00", "end": "20:30"}]
     )
     try:
         session = window.session
@@ -1363,8 +1363,8 @@ def test_a_past_or_future_week_never_offers_next_week(qapp, window, offset: int)
             )
             assert not _homework_block(window, "sheet").get("start")
         else:
-            assert _snack(window) == "Placed Math worksheet on Mon 17:00."
-            assert _homework_block(window, "sheet")["start"] == "17:00"
+            assert _snack(window) == NO_ROOM_THIS_WEEK
+            assert not _homework_block(window, "sheet").get("start")
     finally:
         _with_study_hours(window, qapp, hours or [])
 
@@ -1597,6 +1597,7 @@ def test_a_week_from_another_first_day_saves_both_weeks_without_doubling(qapp, w
     finally:
         if hours is not None:
             _with_study_hours(window, qapp, hours or [])
+        _show_week_from(window, qapp, 0)
 
 
 def test_a_waiting_session_in_the_shared_stored_week_moves_once_on_a_wednesday_start(
@@ -1662,3 +1663,4 @@ def test_a_waiting_session_in_the_shared_stored_week_moves_once_on_a_wednesday_s
     finally:
         if hours is not None:
             _with_study_hours(window, qapp, hours or [])
+        _show_week_from(window, qapp, 0)

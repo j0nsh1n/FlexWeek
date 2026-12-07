@@ -7,6 +7,7 @@ use flexweek_app::session::next_week::{
 use flexweek_app::session::plan::{
     PlanClock, PlanInput, PlanPreparation, WEEK_OVER, move_to_next_week, prepare_plan,
 };
+use flexweek_engine::desk::reuse::MAX_WEEK_BLOCKS;
 use flexweek_engine::desk::weekmodel::set_clock_24h;
 use serde_json::{Map, Value, json};
 
@@ -122,7 +123,7 @@ fn carry(
 }
 
 #[test]
-fn a_move_error_stops_the_request() {
+fn a_missing_block_stops_the_request() {
     let assignments = Map::new();
     let basis: Vec<Value> = Vec::new();
     let this_week: Vec<Value> = Vec::new();
@@ -144,7 +145,7 @@ fn a_move_error_stops_the_request() {
     assert_eq!(
         request.to_json(),
         json!({
-            "message": "no block \"missing\" in this week",
+            "message": "This week changed in another window. Choose More > Reload this week, then try again.",
             "body": null,
             "progress": null,
             "carry": null,
@@ -152,10 +153,54 @@ fn a_move_error_stops_the_request() {
     );
     match request {
         NextWeekRequest::Stop { message } => {
-            assert_eq!(message, "no block \"missing\" in this week");
+            assert_eq!(
+                message,
+                "This week changed in another window. Choose More > Reload this week, then try again."
+            );
         }
         other => panic!("expected Stop, got {other:?}"),
     }
+}
+
+#[test]
+fn a_move_error_stops_the_request() {
+    let assignments = map_of(&[(
+        "sheet",
+        homework("sheet", "Math worksheet", "2026-09-30", 60),
+    )]);
+    let sheet = flex_block(
+        "b-sheet",
+        "sheet",
+        "Math worksheet",
+        60,
+        &[0, 1, 2, 3, 4, 5, 6],
+    );
+    let this_week = vec![sheet.clone()];
+    let basis = vec![sheet];
+    let next_blocks: Vec<Value> = (0..MAX_WEEK_BLOCKS)
+        .map(|index| flex_block(&format!("f-{index}"), "other", "Other", 30, &[0]))
+        .collect();
+    let fetched = json!({"blocks": next_blocks, "revision": 1});
+    let request = next_week_request(NextWeekRequestInput {
+        this_week: &this_week,
+        fetched: &fetched,
+        block_id: "b-sheet",
+        asked_week: WEEK,
+        due: None,
+        next_start: NEXT_WEEK,
+        fresh_id: "fresh-sheet",
+        assignments: &assignments,
+        assignments_basis: &basis,
+        preferences: None,
+        clock: clock("2026-09-26", 10, 0),
+    })
+    .unwrap();
+    assert_eq!(
+        request,
+        NextWeekRequest::Stop {
+            message: format!("next week already has {} blocks", MAX_WEEK_BLOCKS),
+        }
+    );
 }
 
 #[test]
@@ -302,8 +347,30 @@ fn a_fetched_week_without_blocks_or_revision_uses_empty_and_zero() {
         &[0, 1, 2, 3, 4, 5, 6],
     );
     let this_week = vec![sheet.clone()];
-    let basis = vec![sheet];
+    let basis = vec![sheet.clone()];
     let fetched = json!({});
+    let request = next_week_request(NextWeekRequestInput {
+        this_week: &this_week,
+        fetched: &fetched,
+        block_id: "b-sheet",
+        asked_week: WEEK,
+        due: None,
+        next_start: NEXT_WEEK,
+        fresh_id: "fresh-sheet",
+        assignments: &assignments,
+        assignments_basis: &basis,
+        preferences: None,
+        clock: clock("2026-09-26", 10, 0),
+    })
+    .unwrap();
+    let carry = match request {
+        NextWeekRequest::Ready { carry, .. } => carry,
+        other => panic!("expected Ready, got {other:?}"),
+    };
+    assert_eq!(carry["next_before"], json!([]));
+    assert_eq!(carry["revision"], 0);
+
+    let fetched = json!({"blocks": null, "revision": null});
     let request = next_week_request(NextWeekRequestInput {
         this_week: &this_week,
         fetched: &fetched,

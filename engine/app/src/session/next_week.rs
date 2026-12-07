@@ -87,7 +87,16 @@ pub fn next_week_request(input: NextWeekRequestInput<'_>) -> Result<NextWeekRequ
         Some(Value::Array(items)) => items.clone(),
         Some(_) => return Err("fetched blocks must be a list".to_string()),
     };
-    let revision = input.fetched.get("revision").cloned().unwrap_or(json!(0));
+    let revision = match input.fetched.get("revision") {
+        None | Some(Value::Null) => json!(0),
+        Some(value) => value.clone(),
+    };
+
+    if find_block(input.this_week, input.block_id).is_none() {
+        return Ok(NextWeekRequest::Stop {
+            message: plan::WEEK_CONFLICT.to_string(),
+        });
+    }
 
     let moved = match plan::move_to_next_week(
         input.this_week,

@@ -464,12 +464,6 @@ pub fn move_to_next_week(
         .as_object()
         .cloned()
         .ok_or_else(|| format!("block {block_id:?} must be an object"))?;
-    if next_week.len() as i64 >= reuse::MAX_WEEK_BLOCKS {
-        return Err(format!(
-            "next week already has {} blocks",
-            reuse::MAX_WEEK_BLOCKS
-        ));
-    }
     let stays = truthy(source.get("pinned")) && truthy(source.get("start"));
     // A week on screen that does not start on Monday can show the same waiting session in next week
     // too. That entry is this session, not another one, so the move replaces it rather than adding a
@@ -484,6 +478,12 @@ pub fn move_to_next_week(
                 && !truthy(block.get("start"))
         })
     };
+    if waiting_at.is_none() && next_week.len() as i64 >= reuse::MAX_WEEK_BLOCKS {
+        return Err(format!(
+            "next week already has {} blocks",
+            reuse::MAX_WEEK_BLOCKS
+        ));
+    }
     let shares_id = next_week
         .iter()
         .any(|block| block.get("id").and_then(Value::as_str) == Some(block_id));
