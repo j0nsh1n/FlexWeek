@@ -2,9 +2,9 @@
 //! Python window, with JSON text across. Wrong-shaped JSON is refused with ValueError.
 
 use flexweek_app::session::plan::{
-    PlanAnswerInput, PlanClock, PlanInput, WEEK_OVER, apply_auto_split, apply_plan_answer,
-    first_placed, homework_time_sentence, left_sentence, place_now_sentence, plan_sentence,
-    prepare_plan,
+    NEXT_WEEK_QUESTION, PlanAnswerInput, PlanClock, PlanInput, WEEK_OVER, apply_auto_split,
+    apply_plan_answer, first_placed, homework_time_sentence, left_sentence, place_now_sentence,
+    plan_sentence, prepare_plan,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -91,6 +91,16 @@ fn opt_map_of_objects<'a>(
     }
 }
 
+fn opt_str<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<Option<&'a str>> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .map(Some)
+            .ok_or_else(|| PyValueError::new_err(format!("{key} must be a string or null"))),
+    }
+}
+
 fn str_list(value: &Value, key: &str) -> PyResult<Vec<String>> {
     let items = value
         .as_array()
@@ -120,6 +130,18 @@ fn req_clock<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<PlanClock<'
     let clock = req_object(map, key)?;
     Ok(PlanClock {
         today_iso: req_str(clock, "today_iso")?,
+        hour: req_i64(clock, "hour")?,
+        minute: req_i64(clock, "minute")?,
+        second: req_i64(clock, "second")?,
+        microsecond: req_i64(clock, "microsecond")?,
+    })
+}
+
+/// The clock as the window's `_clock_now` spells it: `today`, not `today_iso`.
+fn req_host_clock<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<PlanClock<'a>> {
+    let clock = req_object(map, key)?;
+    Ok(PlanClock {
+        today_iso: req_str(clock, "today")?,
         hour: req_i64(clock, "hour")?,
         minute: req_i64(clock, "minute")?,
         second: req_i64(clock, "second")?,
@@ -293,8 +315,116 @@ fn session_homework_time_sentence(left_over: &str, needed: &str) -> PyResult<Str
     })
 }
 
+/// Next shown week's first day for one block, or null when it should not be offered.
+#[pyfunction]
+fn session_next_week_for(payload: &str) -> PyResult<String> {
+    guard(|| {
+        let root = parse_json(payload, "next week input")?;
+        let map = as_object(&root, "next week input")?;
+        let only = opt_str_list(map, "only")?;
+        let input = flexweek_app::session::next_week_gate::NextWeekOfferInput {
+            only: only.as_deref(),
+            blocks: req_array(map, "blocks")?,
+            assignments: req_object(map, "assignments")?,
+            week_start: req_str(map, "week_start")?,
+            today_iso: req_str(map, "today_iso")?,
+        };
+        let answer = flexweek_app::session::next_week_gate::next_week_for(input)
+            .map_err(PyValueError::new_err)?;
+        Ok(answer
+            .map_or(Value::Null, |offer| offer.to_json())
+            .to_string())
+    })
+}
+
+/// Decide whether a next-week Yes may go ahead now.
+#[pyfunction]
+fn session_next_week_gate(payload: &str) -> PyResult<String> {
+    guard(|| {
+        let root = parse_json(payload, "next week gate input")?;
+        let map = as_object(&root, "next week gate input")?;
+        let ask = match map.get("ask") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(ask)) => Some(flexweek_app::session::next_week_gate::NextWeekAsk {
+                block_id: req_str(ask, "block_id")?,
+                week_start: req_str(ask, "week_start")?,
+                revision: req_field(ask, "revision")?,
+                next_start: req_str(ask, "next_start")?,
+            }),
+            Some(_) => return Err(PyValueError::new_err("ask must be an object or null")),
+        };
+        let unsaved_weeks = req_str_list(map, "unsaved_weeks")?;
+        let input = flexweek_app::session::next_week_gate::NextWeekGateInput {
+            ask,
+            block_id: req_str(map, "block_id")?,
+            asked_week: req_str(map, "asked_week")?,
+            week_start: req_str(map, "week_start")?,
+            revision: req_field(map, "revision")?,
+            blocks: req_array(map, "blocks")?,
+            assignments: req_object(map, "assignments")?,
+            unsaved_weeks: &unsaved_weeks,
+            planning: req_bool(map, "planning")?,
+            busy: req_bool(map, "busy")?,
+            dirty: req_bool(map, "dirty")?,
+            conflict: req_bool(map, "conflict")?,
+            pending_save: req_bool(map, "pending_save")?,
+        };
+        let answer = flexweek_app::session::next_week_gate::next_week_gate(input)
+            .map_err(PyValueError::new_err)?;
+        Ok(answer.to_json().to_string())
+    })
+}
+
+/// Build the next-week solve request, or explain why it cannot run.
+#[pyfunction]
+fn session_next_week_request(payload: &str) -> PyResult<String> {
+    guard(|| {
+        let root = parse_json(payload, "next week request input")?;
+        let map = as_object(&root, "next week request input")?;
+        let input = flexweek_app::session::next_week::NextWeekRequestInput {
+            this_week: req_array(map, "this_week")?,
+            fetched: req_field(map, "fetched")?,
+            block_id: req_str(map, "block_id")?,
+            asked_week: req_str(map, "asked_week")?,
+            due: opt_str(map, "due")?,
+            next_start: req_str(map, "next_start")?,
+            fresh_id: req_str(map, "fresh_id")?,
+            assignments: req_object(map, "assignments")?,
+            assignments_basis: req_array(map, "assignments_basis")?,
+            preferences: opt_object(map, "preferences")?,
+            clock: req_host_clock(map, "clock")?,
+        };
+        let answer = flexweek_app::session::next_week::next_week_request(input)
+            .map_err(PyValueError::new_err)?;
+        Ok(answer.to_json().to_string())
+    })
+}
+
+/// Turn a next-week solve trace into words and a draft apply, or refuse a stale answer.
+#[pyfunction]
+fn session_next_week_commit(py: Python<'_>, payload: &str) -> PyResult<String> {
+    guard(|| {
+        let root = parse_json(payload, "next week commit input")?;
+        let map = as_object(&root, "next week commit input")?;
+        let input = flexweek_app::session::next_week::NextWeekCommitInput {
+            carry: req_field(map, "carry")?,
+            trace: req_field(map, "trace")?,
+            week_start: req_str(map, "week_start")?,
+            blocks: req_array(map, "blocks")?,
+            assignments: req_object(map, "assignments")?,
+            assignments_basis: req_array(map, "assignments_basis")?,
+            preferences: opt_object(map, "preferences")?,
+            clock: req_host_clock(map, "clock")?,
+        };
+        let answer = flexweek_app::session::next_week::next_week_commit(input, || fresh_id(py))
+            .map_err(PyValueError::new_err)?;
+        Ok(answer.to_json().to_string())
+    })
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("PLAN_WEEK_OVER", WEEK_OVER)?;
+    module.add("NEXT_WEEK_QUESTION", NEXT_WEEK_QUESTION)?;
     crate::export!(
         module,
         session_prepare_plan,
@@ -305,6 +435,10 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         session_plan_sentence,
         session_place_now_sentence,
         session_homework_time_sentence,
+        session_next_week_for,
+        session_next_week_gate,
+        session_next_week_request,
+        session_next_week_commit,
     );
     Ok(())
 }

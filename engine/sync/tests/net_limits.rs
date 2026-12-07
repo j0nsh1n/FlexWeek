@@ -119,6 +119,14 @@ fn cancel_sync_returns_at_once() {
     let hole = black_hole();
     let (_desktop, phone, desktop_id) = phone_pointing_at(&hole.id, hole.addr);
     let rx = sync_in_thread(&phone.service, &desktop_id, 60_000);
+    let started = Instant::now();
+    while !phone.service.status().syncing {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the sync never started"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     std::thread::sleep(Duration::from_millis(800));
     assert!(
         rx.try_recv().is_err(),

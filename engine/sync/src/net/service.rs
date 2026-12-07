@@ -72,7 +72,7 @@ impl Ctx {
     }
 
     fn check_running(&self) -> NetResult<()> {
-        if self.stopping.load(Ordering::Relaxed) {
+        if self.stopping.load(Ordering::Acquire) {
             Err(NetError::Stopped)
         } else {
             Ok(())
@@ -297,7 +297,7 @@ impl SyncService {
 
     /// Stops listening, ends any running sync and closes the endpoint. Safe to call twice.
     pub fn stop(&self) {
-        if self.ctx.stopping.swap(true, Ordering::Relaxed) {
+        if self.ctx.stopping.swap(true, Ordering::AcqRel) {
             return;
         }
         self.ctx.cancel.send_modify(|count| *count += 1);
@@ -380,7 +380,7 @@ impl SyncService {
             .map_or(PairStatus::Idle, |host| host.status(now));
         SyncStatus {
             device_id: self.ctx.device_id.clone(),
-            listening: !self.ctx.stopping.load(Ordering::Relaxed),
+            listening: !self.ctx.stopping.load(Ordering::Acquire),
             syncing: running > 0,
             last_sync_ms,
             last_error,
@@ -512,7 +512,7 @@ async fn scan_loop(ctx: Arc<Ctx>, interval: Duration) {
     let mut seen: Option<i64> = None;
     loop {
         tokio::time::sleep(interval).await;
-        if ctx.stopping.load(Ordering::Relaxed) {
+        if ctx.stopping.load(Ordering::Acquire) {
             return;
         }
         let (path, clock, held, last) = (

@@ -123,7 +123,7 @@ impl ProtocolHandler for SyncHandler {
         let known = blocking(move || endpoint_is_paired(&open_db(&path)?, &remote_for_db))
             .await
             .unwrap_or(false);
-        if !known || ctx.stopping.load(Ordering::Relaxed) {
+        if !known || ctx.stopping.load(Ordering::Acquire) {
             connection.close(CLOSE_NOT_PAIRED.into(), b"not paired");
             return Ok(());
         }

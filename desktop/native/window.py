@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+import flexweek_engine  # type: ignore[import-untyped]
 from flexweek_engine import SyncService  # type: ignore[import-untyped]
 from PySide6.QtCore import (
     QEvent,
@@ -270,6 +271,7 @@ class NativeWindow(QObject):
         self.session.repeats_kept.connect(self._say_repeats_kept)
         self.session.plan_conflicts.connect(self._on_plan_conflicts)
         self.session.planned.connect(self._on_planned)
+        self.session.next_week_offered.connect(self._offer_next_week)
         self._quitting = False
         self._tray_icon: QSystemTrayIcon | None = None
         self._tray_menu: QMenu | None = None
@@ -1642,6 +1644,31 @@ class NativeWindow(QObject):
             "pick": [card["id"] for card in cards].index(pick),
             "confirm": "Continue",
         }
+
+    def _offer_next_week(self, block_id: str, _next_start: str) -> None:
+        page = self._material_shown()
+        if page is None:
+            return
+        page.bridge.week.clear_plan_asked()
+        asked_week = self.session.week_start
+        page.bridge.sheets.pose_question(
+            {
+                "id": "place-next-week",
+                "title": "Place now",
+                "body": flexweek_engine.NEXT_WEEK_QUESTION,
+                "answers": [
+                    {"id": "stay", "label": "Cancel", "kind": "text"},
+                    {"id": "yes", "label": "Place next week", "kind": "filled", "default": True},
+                ],
+            },
+            {"yes": lambda: self._place_next_week(block_id, asked_week)},
+        )
+
+    def _place_next_week(self, block_id: str, asked_week: str) -> None:
+        page = self._material_shown()
+        if page is not None:
+            page.bridge.week.arm_plan_asked(block_id)
+        self.session.place_next_week(block_id, asked_week)
 
     def _copy_last_week_fixed(self) -> None:
         def offer(rows: list[dict] | None) -> None:

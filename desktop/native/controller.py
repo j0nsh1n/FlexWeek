@@ -238,6 +238,8 @@ class NativeSession(QObject):
     save_answered = Signal(str, list)
     plan_conflicts = Signal(list)
     planned = Signal(str)
+    # Place now found no room this week and may go on next week: the block, and next week's start.
+    next_week_offered = Signal(str, str)
     focus_changed = Signal()
     focus_replace_needed = Signal(str, str)
     alerts = Signal(list)
@@ -338,6 +340,9 @@ class NativeSession(QObject):
         self.split_preview: dict | None = None
         # The week Plan was last asked for in: its answer may show homework left in an earlier week.
         self.plan_asked_week: str | None = None
+        # Place now's open question about next week, until it is answered: the block, the week and
+        # revision it was asked from, and next week's start.
+        self._next_week_ask: dict | None = None
         # One block let go while a save is in flight. The save's reply replaces the week, so the move
         # is applied on the next turn after that reply, not during it. A later let-go replaces it.
         self._hand_waiting: tuple[str, int, int, int, int] | None = None
@@ -589,6 +594,7 @@ class NativeSession(QObject):
         self._replan_after_save = False
         self._plan_after_load = set()
         self._replan_after_load = False
+        self._next_week_ask = None
         self.clipboard = None
         self.routines = {}
         self.saved_weeks = []
@@ -2190,7 +2196,11 @@ class NativeSession(QObject):
         self.placed_where = ""
         # Plan can move the block the outline is on, so the outline does not stay on it.
         self.select_block(None, None)
+        next_week = self._next_week_for(only) if earliest_first else None
         if prepared["kind"] == "week_over":
+            if next_week is not None:
+                self._ask_next_week(next_week)
+                return
             self._say(prepared["message"])
             return
         if _prepared_weeks is None:
@@ -2283,6 +2293,9 @@ class NativeSession(QObject):
                     )
                 )
             )
+            if answer["no_room"] and next_week is not None:
+                self._ask_next_week(next_week)
+                return
             self.plan_remainders = [tuple(item) for item in answer["plan_remainders"]]
             self.plan_counts = tuple(answer["plan_counts"])
             self.plan_open = answer["plan_open"]
@@ -2334,13 +2347,31 @@ class NativeSession(QObject):
                 self._roll_back_plan(_new_left, _dirty_before)
             self._fail(ticket, error)
 
-        self.client.request(
-            "POST",
-            "/api/solve",
-            body,
-            ok,
-            err,
+        asked = (
+            {}
+            if next_week is None
+            else next(b for b in self.blocks if b.get("id") == next_week["block_id"])
         )
+        if not (asked.get("pinned") and asked.get("start")):
+            self.client.request("POST", "/api/solve", body, ok, err)
+            return
+        # The service refuses a pinned block with no time, which is how a pinned session that passed is
+        # sent. Without the pin the solver only says whether there is room. Where there is, the request
+        # goes as before: where such a session may go this week is not decided.
+        unpinned = [
+            {key: value for key, value in item.items() if key != "pinned" or item["id"] != asked["id"]}
+            for item in body["blocks"]
+        ]
+
+        def room(data: dict) -> None:
+            if not self._alive(ticket):
+                return
+            if any(item.get("id") == asked["id"] for item in data.get("placed") or []):
+                self.client.request("POST", "/api/solve", body, ok, err)
+            else:
+                ok(data)
+
+        self.client.request("POST", "/api/solve", {**body, "blocks": unpinned}, room, err)
 
     def _roll_back_plan(self, new_left: set[str] | None, dirty_before: bool | None) -> None:
         """Takes back the sessions a plan added when it did not finish."""
@@ -2357,6 +2388,138 @@ class NativeSession(QObject):
     def _place_now_sentence(self, block: dict) -> str:
         """Where Place now put one block, or that it found no room this week."""
         return str(flexweek_engine.session_place_now_sentence(json.dumps(block), self.week_start))
+
+    def _next_week_for(self, only: set[str] | None) -> dict | None:
+        """The block and next week's start Place now may offer, when it may be offered at all."""
+        return json.loads(
+            flexweek_engine.session_next_week_for(
+                json.dumps(
+                    {
+                        "only": only,
+                        "blocks": self.blocks,
+                        "assignments": self.assignments,
+                        "week_start": self.week_start,
+                        "today_iso": self.today_iso(),
+                    },
+                    default=list,
+                )
+            )
+        )
+
+    def _ask_next_week(self, next_week: dict) -> None:
+        """Show Place now's question about next week. Neither week has been changed yet."""
+        block_id = next_week["block_id"]
+        next_start = next_week["next_start"]
+        self._next_week_ask = {
+            "block_id": block_id,
+            "week_start": self.week_start,
+            "revision": self.revision,
+            "next_start": next_start,
+        }
+        self._say("")
+        self.next_week_offered.emit(block_id, next_start)
+
+    def place_next_week(self, block_id: str, week_start: str) -> None:
+        """Place now's yes: the block moves to next week, and one Undo step covers both weeks.
+        `week_start` is the week the question was asked from. It must still be on screen, at the same
+        revision, with the block in it."""
+        if self.account is None:
+            return
+        ask = self._next_week_ask
+        self._next_week_ask = None
+        gate = json.loads(
+            flexweek_engine.session_next_week_gate(
+                json.dumps(
+                    {
+                        "ask": ask,
+                        "block_id": block_id,
+                        "asked_week": week_start,
+                        "week_start": self.week_start,
+                        "revision": self.revision,
+                        "blocks": self.blocks,
+                        "assignments": self.assignments,
+                        "unsaved_weeks": list(self.unsaved_weeks()),
+                        "planning": self.planning,
+                        "busy": self.busy,
+                        "dirty": self.dirty,
+                        "conflict": self.conflict,
+                        "pending_save": self.pending_save is not None,
+                    }
+                )
+            )
+        )
+        if gate["go"] is None:
+            if gate["message"] is not None:
+                self._say(gate["message"])
+            return
+        go = gate["go"]
+        ticket = self._begin(planning=True)
+
+        def fail(error: ApiError) -> None:
+            self._fail(ticket, error)
+
+        def read_week(fetched: dict) -> None:
+            if not self._alive(ticket):
+                return
+            step = json.loads(
+                flexweek_engine.session_next_week_request(
+                    json.dumps(
+                        {
+                            "this_week": self.blocks,
+                            "fetched": fetched,
+                            "block_id": block_id,
+                            "asked_week": week_start,
+                            "due": go["due"],
+                            "next_start": go["next_start"],
+                            "fresh_id": str(uuid4()),
+                            "assignments": self.assignments,
+                            "assignments_basis": self._assignments_basis,
+                            "preferences": self.preferences,
+                            "clock": self._clock_now(),
+                        }
+                    )
+                )
+            )
+            if step["message"] is not None:
+                if self._idle(ticket):
+                    self._say(step["message"])
+                return
+            self._say(step["progress"])
+
+            def placed(data: dict) -> None:
+                self._commit_next_week(ticket, data, step["carry"])
+
+            self.client.request("POST", "/api/solve", step["body"], placed, fail)
+
+        self.client.request("GET", f"/api/week?week_start={go['next_start']}", None, read_week, fail)
+
+    def _commit_next_week(self, ticket: int, data: dict, carry: dict) -> None:
+        """Place now's yes, once next week's solver has answered: the move and its one Undo step."""
+        if not self._idle(ticket):
+            return
+        done = json.loads(
+            flexweek_engine.session_next_week_commit(
+                json.dumps(
+                    {
+                        "carry": carry,
+                        "trace": data,
+                        "week_start": self.week_start,
+                        "blocks": self.blocks,
+                        "assignments": self.assignments,
+                        "assignments_basis": self._assignments_basis,
+                        "preferences": self.preferences,
+                        "clock": self._clock_now(),
+                    }
+                )
+            )
+        )
+        if done["apply"] is None:
+            self._say(done["words"])
+            return
+        self._draft_command("apply_plan", **done["apply"], step_id=str(uuid4()))
+        self.placed_where = done["words"]
+        self.week_changed.emit()
+        self.save(status=done["words"], plan=True)
 
     def _apply_auto_split(self, trace: dict, sources: list[dict] | None = None) -> str:
         """Turn each placed homework block into focus chunks and breaks, when the student asked for

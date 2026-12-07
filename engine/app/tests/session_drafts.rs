@@ -890,3 +890,31 @@ fn a_second_refusal_keeps_a_kept_edit_even_when_nothing_was_edited_since() {
     let failure = desk.reply(&effect, &deleted_elsewhere(), &Value::Null);
     assert_eq!(failure["reload_words"], DELETED);
 }
+
+#[test]
+fn apply_plan_records_the_open_week_on_the_step_when_only_prior_updates_changed() {
+    let mut desk = Desk::signed_in("plan-step-open-week");
+    desk.load(FIRST);
+    desk.edit(json!([band()]), json!([]), Value::Null);
+    desk.save_to_store("first");
+
+    // Nothing in this week changed after the save; only the earlier week did.
+    desk.send(json!({
+        "cmd": "drafts_apply_plan",
+        "prior_updates": [{ "week_start": NEXT, "before": [], "after": [club()] }],
+        "step_id": "plan-step",
+    }));
+
+    assert_eq!(desk.view("plan_step_id"), "plan-step");
+    let step = desk.view("pending_step");
+    assert_eq!(step["id"], "plan-step");
+    let weeks = step["weeks"].as_array().unwrap();
+    let open = weeks
+        .iter()
+        .find(|week| week["week_start"] == FIRST)
+        .expect("the open week is on the step");
+    // This week did not change: its saved blocks head the step, so Undo can restore them.
+    assert_eq!(open["before"], desk.view("blocks"));
+    assert_eq!(open["after"], desk.view("blocks"));
+    assert!(weeks.iter().any(|week| week["week_start"] == NEXT));
+}

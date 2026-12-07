@@ -20,6 +20,8 @@ pub mod focus;
 pub mod frame;
 pub mod homework_edits;
 pub mod leaving;
+pub mod next_week;
+pub mod next_week_gate;
 pub mod plan;
 pub mod plan_flow;
 pub mod plan_previews;

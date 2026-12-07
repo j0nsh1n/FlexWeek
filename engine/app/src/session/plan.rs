@@ -5,12 +5,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use flexweek_engine::desk::{planning, pomodoro, weekmodel};
+use flexweek_engine::desk::{datetext::day_of, planning, pomodoro, reuse, weekmodel};
 use flexweek_engine::shown;
+use flexweek_engine::stored::add_days;
 use flexweek_service::blocks::check_block;
 use serde_json::{Map, Value, json};
 
 pub const WEEK_OVER: &str = "That week is over. Open this week or a later one, then plan again.";
+pub const NEXT_WEEK_QUESTION: &str = "No time left this week. Place it next week?";
 pub const LEFT_NAMED: usize = 2;
 
 /// Minutes in a week: the longest length a placed block can have.
@@ -19,12 +21,12 @@ const WEEK_MINUTES: i64 = 7 * 24 * 60;
 /// The most minutes one share may name; homework is never planned past this.
 const SHARE_MINUTES_MAX: i64 = 1_000_000;
 
-const PLANNING_BUSY: &str = "Already planning\u{2026}";
+pub(super) const PLANNING_BUSY: &str = "Already planning\u{2026}";
 const GATHERING_EARLIER: &str = "Gathering homework from earlier weeks\u{2026}";
-const PLANNING: &str = "Planning\u{2026}";
-const WEEK_CONFLICT: &str =
+pub(super) const PLANNING: &str = "Planning\u{2026}";
+pub(super) const WEEK_CONFLICT: &str =
     "This week changed in another window. Choose More > Reload this week, then try again.";
-const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
+pub(super) const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
 
 /// Local wall clock read by the host for planning decisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +163,7 @@ pub struct PlanAnswer {
     pub changed: bool,
     pub placed_note: String,
     pub placed_where: String,
+    pub no_room: bool,
 }
 
 impl PlanAnswer {
@@ -188,6 +191,7 @@ impl PlanAnswer {
             "changed": self.changed,
             "placed_note": self.placed_note,
             "placed_where": self.placed_where,
+            "no_room": self.no_room,
         })
     }
 }
@@ -383,15 +387,16 @@ pub fn plan_sentence(placed: i64, waiting: i64, left: &[(String, i64)]) -> Strin
     said
 }
 
-/// Where Place now put one block, or that it found no room this week.
-pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, String> {
+/// The block's title and where it was placed, or None when it has no start day to name.
+fn placed_place(block: &Value, week_start: &str) -> Result<(String, Option<String>), String> {
     let title = opt_text(block, "title")?
         .filter(|text| !text.is_empty())
-        .unwrap_or("this homework");
+        .unwrap_or("this homework")
+        .to_string();
     let start = opt_text(block, "start")?.filter(|text| !text.is_empty());
     let first_day = first_day_of(block)?;
     let (Some(start), Some(day_index)) = (start, first_day) else {
-        return Ok(format!("No free time this week for {title}."));
+        return Ok((title, None));
     };
     let names = shown::day_names(week_start, false).map_err(|error| error.message)?;
     let day = usize::try_from(day_index)
@@ -399,7 +404,143 @@ pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, Str
         .and_then(|index| names.get(index))
         .ok_or_else(|| format!("day index {day_index} out of range"))?;
     let time = weekmodel::hhmm_text(start).map_err(|error| error.message)?;
-    Ok(format!("Placed {title} on {day} {time}."))
+    Ok((title, Some(format!("{day} {time}"))))
+}
+
+/// Where Place now put one block, or that it found no room this week.
+pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, String> {
+    let (title, place) = placed_place(block, week_start)?;
+    Ok(match place {
+        Some(place) => format!("Placed {title} on {place}."),
+        None => format!("No free time this week for {title}."),
+    })
+}
+
+/// Next shown week's first day, or None when it should not be offered.
+pub fn next_week_offer(
+    week_start: &str,
+    today_iso: &str,
+    due: Option<&str>,
+) -> Result<Option<String>, String> {
+    let start = day_of(week_start).map_err(|error| error.message)?;
+    let today = day_of(today_iso).map_err(|error| error.message)?;
+    if !(0..=6).contains(&(today - start).num_days()) {
+        return Ok(None);
+    }
+    let next = add_days(start, 7).map_err(|error| error.message)?;
+    if let Some(due) = due {
+        // `session_days` reads a due date's first ten characters; the offer compares the same day.
+        let head: String = due.chars().take(10).collect();
+        let due_day = day_of(&head).map_err(|error| error.message)?;
+        if due_day < next {
+            return Ok(None);
+        }
+    }
+    Ok(Some(next.to_string()))
+}
+
+/// The two weeks after moving one block from this week to next week, and the copy's id.
+pub struct NextWeekMove {
+    pub this_week: Vec<Value>,
+    pub next_week: Vec<Value>,
+    pub block_id: String,
+}
+
+/// Move a block to next week, or leave a pinned past session here and add a copy of it there.
+pub fn move_to_next_week(
+    this_week: &[Value],
+    next_week: &[Value],
+    block_id: &str,
+    due: Option<&str>,
+    next_week_start: &str,
+    fresh_id: &str,
+) -> Result<NextWeekMove, String> {
+    let index = this_week
+        .iter()
+        .position(|block| block.get("id").and_then(Value::as_str) == Some(block_id))
+        .ok_or_else(|| format!("no block {block_id:?} in this week"))?;
+    let source = &this_week[index];
+    let mut copy = source
+        .as_object()
+        .cloned()
+        .ok_or_else(|| format!("block {block_id:?} must be an object"))?;
+    let stays = truthy(source.get("pinned")) && truthy(source.get("start"));
+    // A week on screen that does not start on Monday can show the same waiting session in next week
+    // too. That entry is this session, not another one, so the move replaces it rather than adding a
+    // second copy beside it.
+    let assignment = source.get("assignment_id").cloned().unwrap_or(Value::Null);
+    let waiting_at = if stays {
+        None
+    } else {
+        next_week.iter().position(|block| {
+            block.get("id").and_then(Value::as_str) == Some(block_id)
+                && block.get("assignment_id").cloned().unwrap_or(Value::Null) == assignment
+                && !truthy(block.get("start"))
+        })
+    };
+    if waiting_at.is_none() && next_week.len() as i64 >= reuse::MAX_WEEK_BLOCKS {
+        return Err(format!(
+            "next week already has {} blocks",
+            reuse::MAX_WEEK_BLOCKS
+        ));
+    }
+    let shares_id = next_week
+        .iter()
+        .any(|block| block.get("id").and_then(Value::as_str) == Some(block_id));
+    let copy_id = if stays || (waiting_at.is_none() && shares_id) {
+        fresh_id
+    } else {
+        block_id
+    };
+    let days: Vec<Value> = match due {
+        Some(due) => planning::session_days(next_week_start, &json!(due))
+            .map_err(|error| error.message)?
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+        None => (0..=6).map(Value::from).collect(),
+    };
+    for key in [
+        "start",
+        "pinned",
+        "earliest",
+        "latest",
+        "missed_days",
+        "removed_days",
+        "completed_day",
+        "prefer_earliest",
+    ] {
+        copy.shift_remove(key);
+    }
+    copy.insert("id".into(), Value::String(copy_id.to_string()));
+    copy.insert("days".into(), Value::Array(days));
+
+    let mut kept = Vec::with_capacity(this_week.len());
+    for (position, block) in this_week.iter().enumerate() {
+        if position != index || stays {
+            kept.push(block.clone());
+        }
+    }
+    let mut moved = next_week.to_vec();
+    if let Some(position) = waiting_at {
+        moved[position] = Value::Object(copy);
+    } else {
+        moved.push(Value::Object(copy));
+    }
+    Ok(NextWeekMove {
+        this_week: kept,
+        next_week: moved,
+        block_id: copy_id.to_string(),
+    })
+}
+
+/// Where Place now put one block in next week, or that next week has no room for it.
+pub fn next_week_sentence(block: &Value, week_start: &str) -> Result<String, String> {
+    let (title, place) = placed_place(block, week_start)?;
+    Ok(match place {
+        Some(place) => format!("Placed {title} next week on {place}."),
+        None => format!("No free time next week for {title} either."),
+    })
 }
 
 /// Turn each placed homework block into focus chunks and breaks when `auto_split_pomodoro` is on.
@@ -1007,12 +1148,15 @@ pub fn apply_plan_answer(
 
     let mut placed_note = plan_sentence(placed_count, waiting_only, &plan_remainders);
     let mut placed_where = String::new();
+    let mut no_room = false;
     if input.earliest_first && input.targets.len() == 1 {
         let empty = Value::Object(Map::new());
         let only_block = sources.get(&input.targets[0]).unwrap_or(&empty);
         placed_note = place_now_sentence(only_block, input.week_start)?;
         if truthy(only_block.get("start")) {
             placed_where = placed_note.clone();
+        } else {
+            no_room = true;
         }
     }
     if !split.note.is_empty() {
@@ -1033,6 +1177,7 @@ pub fn apply_plan_answer(
         changed,
         placed_note,
         placed_where,
+        no_room,
     })
 }
 
