@@ -381,6 +381,15 @@ class WeekBridge(QObject):
         """Paste here: the plain look's Paste, onto that day from that minute, through its preview."""
         self._window._paste_at(day, start_min)  # type: ignore[attr-defined]
 
+    def clear_plan_asked(self) -> None:
+        """Drop the plan-asked window so a question can take its place."""
+        self._view.on_planned()
+
+    def arm_plan_asked(self, block_id: str) -> None:
+        """Re-arm the plan-asked window for this block, the same way Place now does."""
+        session = self._window.session  # type: ignore[attr-defined]
+        self._view.plan_one_target(json.dumps(session.blocks), block_id, _steady_ms())
+
     @Slot(str)
     def planOne(self, identifier: str) -> None:
         """Place now, and Enter on a card: that homework at the first free gap from now that fits it."""

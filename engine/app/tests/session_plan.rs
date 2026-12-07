@@ -3,10 +3,12 @@
 //! `DRAFT-245.md` row 5A.
 
 use flexweek_app::session::plan::{
-    PlanAnswerInput, PlanClock, PlanInput, PlanPreparation, WEEK_OVER, apply_auto_split,
-    apply_plan_answer, first_placed, homework_time_sentence, left_sentence, place_now_sentence,
-    plan_sentence, prepare_plan,
+    NEXT_WEEK_QUESTION, PlanAnswerInput, PlanClock, PlanInput, PlanPreparation, WEEK_OVER,
+    apply_auto_split, apply_plan_answer, first_placed, homework_time_sentence, left_sentence,
+    move_to_next_week, next_week_offer, next_week_sentence, place_now_sentence, plan_sentence,
+    prepare_plan,
 };
+use flexweek_engine::desk::reuse::MAX_WEEK_BLOCKS;
 use flexweek_engine::desk::weekmodel::set_clock_24h;
 use serde_json::{Map, Value, json};
 
@@ -607,6 +609,8 @@ fn place_now_marks_prefer_earliest_and_formats_placed_where_or_no_room() {
         placed_answer.placed_where,
         "Placed Math worksheet on Thu 20:00."
     );
+    assert!(!placed_answer.no_room);
+    assert_eq!(placed_answer.to_json()["no_room"], false);
     assert!(placed_answer.blocks[0].get("prefer_earliest").is_none());
 
     // When solver cannot place it: says no free time, placed_where stays empty, changed is false.
@@ -641,10 +645,225 @@ fn place_now_marks_prefer_earliest_and_formats_placed_where_or_no_room() {
         "No free time this week for Math worksheet."
     );
     assert_eq!(unplaced_answer.placed_where, "");
+    assert!(unplaced_answer.no_room);
+    assert_eq!(unplaced_answer.to_json()["no_room"], true);
     assert_eq!(
         unplaced_answer.needs_time.get("b-sheet"),
         Some(&json!("No room left."))
     );
+
+    // A plan that is not Place now has no offer to make even when its one target finds no room.
+    let not_place_now = apply_plan_answer(
+        PlanAnswerInput {
+            original_blocks: &blocks,
+            source_week: &week,
+            trace: &unplaced_trace,
+            targets: &targets,
+            assignments: &assignments,
+            assignments_basis: &blocks,
+            week_start: WEEK,
+            preferences: None,
+            shares: &shares,
+            needs_time: &empty_needs,
+            clock: clock("2026-09-24", 19, 0),
+            earliest_first: false,
+            overdue: None,
+            new_left: None,
+        },
+        counter_ids(),
+    )
+    .unwrap();
+    assert!(!not_place_now.no_room);
+    assert_eq!(not_place_now.to_json()["no_room"], false);
+}
+
+#[test]
+fn next_week_is_offered_only_from_the_week_that_holds_today_when_the_due_date_reaches_it() {
+    let offer = |week_start: &str, today: &str, due: Option<&str>| {
+        next_week_offer(week_start, today, due).unwrap()
+    };
+
+    // Week 2026-09-21 (Monday): Saturday, and next week starts 2026-09-28.
+    assert_eq!(
+        offer(WEEK, "2026-09-26", Some("2026-09-30")),
+        Some("2026-09-28".to_string())
+    );
+    // Due on next week's first day still reaches it.
+    assert_eq!(
+        offer(WEEK, "2026-09-27", Some("2026-09-28")),
+        Some("2026-09-28".to_string())
+    );
+    // Due this Sunday is before next week starts.
+    assert_eq!(offer(WEEK, "2026-09-26", Some("2026-09-27")), None);
+    assert_eq!(
+        offer(WEEK, "2026-09-26", None),
+        Some("2026-09-28".to_string())
+    );
+    // The shown week is past, or still ahead of today.
+    assert_eq!(offer(WEEK, "2026-09-28", None), None);
+    assert_eq!(offer(WEEK, "2026-09-20", None), None);
+    // A week that does not start on Monday: next week is seven days after its first day.
+    assert_eq!(
+        offer("2026-09-23", "2026-09-27", Some("2026-10-02")),
+        Some("2026-09-30".to_string())
+    );
+    assert!(next_week_offer("not-a-date", "2026-09-26", None).is_err());
+    assert!(next_week_offer(WEEK, "2026-09-26", Some("not-a-date")).is_err());
+}
+
+#[test]
+fn moving_a_session_to_next_week_takes_it_out_of_this_one_and_keeps_next_weeks_blocks() {
+    let school = locked_block("school", "School", "08:00", 360, &[0]);
+    let mut sheet = flex_block("b-sheet", "sheet", "Math worksheet", 60, &[5, 6]);
+    sheet["earliest"] = json!("2026-09-26T10:00");
+    sheet["latest"] = json!("2026-09-30T23:59");
+    let this_week = vec![school.clone(), sheet.clone()];
+    let next_week = vec![school.clone()];
+
+    let moved = move_to_next_week(
+        &this_week,
+        &next_week,
+        "b-sheet",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(moved.this_week, vec![school.clone()]);
+    assert_eq!(moved.block_id, "b-sheet");
+    assert_eq!(moved.next_week.len(), 2);
+    assert_eq!(moved.next_week[0], school);
+    let copy = &moved.next_week[1];
+    assert_eq!(copy["id"], "b-sheet");
+    assert_eq!(copy["duration_min"], 60);
+    // Due Wednesday of a Monday week.
+    assert_eq!(copy["days"], json!([0, 1, 2]));
+    assert!(copy.get("start").is_none());
+    assert!(copy.get("pinned").is_none());
+    assert!(copy.get("earliest").is_none());
+    assert!(copy.get("latest").is_none());
+
+    // Without a due date the copy is open all week.
+    let open = move_to_next_week(
+        &this_week,
+        &next_week,
+        "b-sheet",
+        None,
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(open.next_week[1]["days"], json!([0, 1, 2, 3, 4, 5, 6]));
+
+    // The shared stored week already holds an id: the copy takes the fresh one, the other stays.
+    let existing = flex_block("b-sheet", "other", "Other homework", 30, &[1]);
+    let shared = vec![school.clone(), existing.clone()];
+    let moved = move_to_next_week(
+        &this_week,
+        &shared,
+        "b-sheet",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(moved.block_id, "fresh-sheet");
+    assert_eq!(moved.next_week[0], school);
+    assert_eq!(moved.next_week[1], existing);
+    assert_eq!(moved.next_week[2]["id"], "fresh-sheet");
+    assert_eq!(moved.next_week[2]["duration_min"], 60);
+
+    // A pinned past session keeps its start here; the copy in next week has neither start nor pin.
+    let mut missed = flex_block("b-missed", "sheet", "Math worksheet", 60, &[1]);
+    missed["start"] = json!("16:00");
+    missed["pinned"] = json!(true);
+    let moved = move_to_next_week(
+        &[school.clone(), missed.clone()],
+        &next_week,
+        "b-missed",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-missed",
+    )
+    .unwrap();
+    assert_eq!(moved.this_week, vec![school.clone(), missed]);
+    let copy = moved.next_week.last().unwrap();
+    assert_eq!(copy["id"], "fresh-missed");
+    assert!(copy.get("start").is_none());
+    assert!(copy.get("pinned").is_none());
+
+    assert!(
+        move_to_next_week(
+            &this_week,
+            &next_week,
+            "missing",
+            None,
+            "2026-09-28",
+            "fresh"
+        )
+        .is_err()
+    );
+    let full: Vec<Value> = (0..MAX_WEEK_BLOCKS)
+        .map(|index| flex_block(&format!("f-{index}"), "other", "Other", 30, &[0]))
+        .collect();
+    assert!(move_to_next_week(&this_week, &full, "b-sheet", None, "2026-09-28", "fresh").is_err());
+}
+
+#[test]
+fn a_pinned_session_that_already_has_a_start_stays_in_this_week_and_next_week_gets_a_copy() {
+    let school = locked_block("school", "School", "08:00", 360, &[0]);
+    let mut pinned = flex_block("b-pin", "sheet", "Math worksheet", 60, &[1]);
+    pinned["start"] = json!("16:00");
+    pinned["pinned"] = json!(true);
+    let this_week = vec![school.clone(), pinned.clone()];
+    let next_week = vec![school.clone()];
+
+    let moved = move_to_next_week(
+        &this_week,
+        &next_week,
+        "b-pin",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-pin",
+    )
+    .unwrap();
+    // The pinned past session stays put; the copy needs an id of its own.
+    assert_eq!(moved.this_week, vec![school.clone(), pinned.clone()]);
+    assert_eq!(moved.block_id, "fresh-pin");
+    assert_eq!(moved.next_week.len(), 2);
+    assert_eq!(moved.next_week[0], school);
+    let copy = &moved.next_week[1];
+    assert_eq!(copy["id"], "fresh-pin");
+    assert_eq!(copy["title"], "Math worksheet");
+    assert_eq!(copy["duration_min"], 60);
+    assert_eq!(copy["days"], json!([0, 1, 2]));
+    assert!(copy.get("start").is_none());
+    assert!(copy.get("pinned").is_none());
+}
+
+#[test]
+fn next_week_sentences() {
+    set_clock_24h(true);
+    assert_eq!(
+        NEXT_WEEK_QUESTION,
+        "No time left this week. Place it next week?"
+    );
+    let placed = json!({"title": "Math worksheet", "start": "17:00", "days": [0]});
+    assert_eq!(
+        next_week_sentence(&placed, "2026-09-28").unwrap(),
+        "Placed Math worksheet next week on Mon 17:00."
+    );
+    let unplaced = json!({"title": "Math worksheet"});
+    assert_eq!(
+        next_week_sentence(&unplaced, "2026-09-28").unwrap(),
+        "No free time next week for Math worksheet either."
+    );
+    // Same title fallback and control refusals as place_now_sentence.
+    assert_eq!(
+        next_week_sentence(&json!({}), "2026-09-28").unwrap(),
+        "No free time next week for this homework either."
+    );
+    assert!(next_week_sentence(&json!({"title": 7}), "2026-09-28").is_err());
 }
 
 #[test]

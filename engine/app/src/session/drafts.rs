@@ -1258,22 +1258,32 @@ impl Drafts {
                     .as_str()
                     .unwrap_or(HISTORY_LABEL)
                     .to_string();
-                let step = {
+                let mut step = {
                     let revision = revision_json(&self.week.revision);
                     let draft = self.save_draft(&dirty, false, &[], &revision)?;
-                    changes::save_step(&draft, &label).map_err(engine)?
+                    changes::save_step(&draft, &label)
+                        .map_err(engine)?
+                        .unwrap_or_else(
+                            || json!({"label": label, "weeks": [], "assignments": [], "stale": false}),
+                        )
                 };
-                if let Some(mut step) = step {
-                    if let Some(Value::Array(weeks)) = step.get_mut("weeks") {
-                        weeks.extend(prior_rows.iter().cloned());
+                let open = self.week_start();
+                let committed = self.field("committed_blocks").clone();
+                let blocks = self.field("blocks").clone();
+                if let Some(Value::Array(weeks)) = step.get_mut("weeks") {
+                    // Undo is refused from a week its step does not name, so the open week goes on
+                    // it even when only another week changed.
+                    if !weeks.iter().any(|week| week["week_start"] == open.as_str()) {
+                        weeks.push(
+                            json!({"week_start": open, "before": committed, "after": blocks}),
+                        );
                     }
-                    let step_id = text(command, "step_id")?;
-                    step["id"] = json!(step_id);
-                    self.put("pending_step", step);
-                    self.put("plan_step_id", json!(step_id));
-                } else {
-                    self.put("pending_step", Value::Null);
+                    weeks.extend(prior_rows.iter().cloned());
                 }
+                let step_id = text(command, "step_id")?;
+                step["id"] = json!(step_id);
+                self.put("pending_step", step);
+                self.put("plan_step_id", json!(step_id));
             }
         }
         if optional_flag(command, "clear_plan_step_id")? {

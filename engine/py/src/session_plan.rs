@@ -2,9 +2,9 @@
 //! Python window, with JSON text across. Wrong-shaped JSON is refused with ValueError.
 
 use flexweek_app::session::plan::{
-    PlanAnswerInput, PlanClock, PlanInput, WEEK_OVER, apply_auto_split, apply_plan_answer,
-    first_placed, homework_time_sentence, left_sentence, place_now_sentence, plan_sentence,
-    prepare_plan,
+    NEXT_WEEK_QUESTION, PlanAnswerInput, PlanClock, PlanInput, WEEK_OVER, apply_auto_split,
+    apply_plan_answer, first_placed, homework_time_sentence, left_sentence, move_to_next_week,
+    next_week_offer, next_week_sentence, place_now_sentence, plan_sentence, prepare_plan,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -88,6 +88,16 @@ fn opt_map_of_objects<'a>(
         Some(_) => Err(PyValueError::new_err(format!(
             "{key} must be an object or null"
         ))),
+    }
+}
+
+fn opt_str<'a>(map: &'a Map<String, Value>, key: &str) -> PyResult<Option<&'a str>> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .map(Some)
+            .ok_or_else(|| PyValueError::new_err(format!("{key} must be a string or null"))),
     }
 }
 
@@ -293,8 +303,62 @@ fn session_homework_time_sentence(left_over: &str, needed: &str) -> PyResult<Str
     })
 }
 
+/// Next shown week's first day, or None when it should not be offered.
+#[pyfunction]
+#[pyo3(signature = (week_start, today_iso, due=None))]
+fn session_next_week_offer(
+    week_start: &str,
+    today_iso: &str,
+    due: Option<&str>,
+) -> PyResult<Option<String>> {
+    guard(|| next_week_offer(week_start, today_iso, due).map_err(PyValueError::new_err))
+}
+
+/// Move one homework session from this week into next week. Takes and returns JSON.
+#[pyfunction]
+fn session_move_to_next_week(payload: &str) -> PyResult<String> {
+    guard(|| {
+        let root = parse_json(payload, "next week move input")?;
+        let map = as_object(&root, "next week move input")?;
+        let this_week = req_array(map, "this_week")?;
+        let next_week = req_array(map, "next_week")?;
+        let block_id = req_str(map, "block_id")?;
+        let due = opt_str(map, "due")?;
+        let next_week_start = req_str(map, "next_week_start")?;
+        let fresh_id = req_str(map, "fresh_id")?;
+        let moved = move_to_next_week(
+            this_week,
+            next_week,
+            block_id,
+            due,
+            next_week_start,
+            fresh_id,
+        )
+        .map_err(PyValueError::new_err)?;
+        Ok(serde_json::json!({
+            "this_week": moved.this_week,
+            "next_week": moved.next_week,
+            "block_id": moved.block_id,
+        })
+        .to_string())
+    })
+}
+
+/// Where next week put one block, or that it found no room next week either.
+#[pyfunction]
+fn session_next_week_sentence(block: &str, week_start: &str) -> PyResult<String> {
+    guard(|| {
+        let block = parse_json(block, "block")?;
+        if !block.is_object() {
+            return Err(PyValueError::new_err("block must be an object"));
+        }
+        next_week_sentence(&block, week_start).map_err(PyValueError::new_err)
+    })
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("PLAN_WEEK_OVER", WEEK_OVER)?;
+    module.add("NEXT_WEEK_QUESTION", NEXT_WEEK_QUESTION)?;
     crate::export!(
         module,
         session_prepare_plan,
@@ -305,6 +369,9 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
         session_plan_sentence,
         session_place_now_sentence,
         session_homework_time_sentence,
+        session_next_week_offer,
+        session_move_to_next_week,
+        session_next_week_sentence,
     );
     Ok(())
 }

@@ -6,6 +6,7 @@ All notable changes to FlexWeek are documented here. Format follows
 ## [Unreleased]
 
 ### Added
+- When Place now finds no free time left in this week, it asks "No time left this week. Place it next week?". Place next week puts the homework there, says the day and time, and stays on the week you are on; Undo takes it back. If next week is full too, it says so and changes nothing. It does not ask for homework due before next week starts, or when you are looking at another week.
 - A running focus timer survives closing FlexWeek: reopen and sign in, and it carries on, with work or a break that ran out while closed handled as before.
 - Settings > This computer has a Sign out row under Account, with who is signed in. Account now reads "Name, password, recovery codes and your files."
 - Settings > Phone & sync is now its own section under This computer, with a single colored sync status word (Synced, Syncing, Not synced or Not linked), separate clock-warning and problem lines, linked phones with red-outlined Remove buttons, and a summary of what syncs vs what stays on each device.

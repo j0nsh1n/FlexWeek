@@ -119,6 +119,9 @@ preview. Recorded `operation_id` values make a retried write return the first re
   `FLEXWEEK_MCP_TEST_CLOCK_FILE` so a test can move a running helper's clock. The release build does not contain it.
 
 ## Session Handoff
+- 2026-12-07 (branch `feat/j37-place-next-week`, local only): J37 built (Place now offers next week). Open: Place now on a
+  pinned session that passed, with room this week, still shows the "hit a problem" message as on main (product call);
+  spec.md wording and a real-screen check are pending. Report: `~/.flexweek-ui-harness/scratch/afk-j37-j38/stitch/report.md`.
 - 2026-12-06 (AFK run, run sheet `~/.flexweek-ui-harness/scratch/afk-engine-fix/run-sheet.md`): main's engine tests
   failed on e4188e6b in `net_limits::stopping_ends_a_running_sync_and_later_calls_fail` ("unreachable" for
   "cancelled"). Cause: `limited` in `engine/sync/src/net/service.rs` raced its cancel against the work, which `stop`
