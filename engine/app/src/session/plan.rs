@@ -21,12 +21,12 @@ const WEEK_MINUTES: i64 = 7 * 24 * 60;
 /// The most minutes one share may name; homework is never planned past this.
 const SHARE_MINUTES_MAX: i64 = 1_000_000;
 
-const PLANNING_BUSY: &str = "Already planning\u{2026}";
+pub(super) const PLANNING_BUSY: &str = "Already planning\u{2026}";
 const GATHERING_EARLIER: &str = "Gathering homework from earlier weeks\u{2026}";
-const PLANNING: &str = "Planning\u{2026}";
-const WEEK_CONFLICT: &str =
+pub(super) const PLANNING: &str = "Planning\u{2026}";
+pub(super) const WEEK_CONFLICT: &str =
     "This week changed in another window. Choose More > Reload this week, then try again.";
-const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
+pub(super) const SAVING_WAIT: &str = "Saving your last change\u{2026} Try Plan again in a moment.";
 
 /// Local wall clock read by the host for planning decisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

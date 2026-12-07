@@ -769,6 +769,8 @@ NEXT_WEEK_QUESTION = "No time left this week. Place it next week?"
 NO_ROOM_THIS_WEEK = "No free time this week for Math worksheet."
 NO_ROOM_NEXT_WEEK = "No free time next week for Math worksheet either."
 PLACED_NEXT_MONDAY = "Placed Math worksheet next week on Mon 17:00."
+WEEK_CONFLICT = "This week changed in another window. Choose More > Reload this week, then try again."
+SAVING_WAIT = "Saving your last change\u2026 Try Plan again in a moment."
 
 
 def _ask(window) -> dict:
@@ -820,6 +822,25 @@ def _stored_week(window, qapp, week_start: str) -> dict:
     return seen[0]
 
 
+def _fail_next_week_read(window, monkeypatch, next_start: str) -> list[str]:
+    """Make the first read of next week fail as a lost server connection does; returns the paths tried."""
+    tried: list[str] = []
+    real = window.session.client.request
+    failed = False
+
+    def request(method, path, body, ok, error) -> None:
+        nonlocal failed
+        if not failed and method == "GET" and path == f"/api/week?week_start={next_start}":
+            failed = True
+            tried.append(path)
+            error(SimpleNamespace(status=500, message="Server error"))
+            return
+        real(method, path, body, ok, error)
+
+    monkeypatch.setattr(window.session.client, "request", request)
+    return tried
+
+
 def _sheet_blocks(blocks: list[dict]) -> list[dict]:
     return [block for block in blocks if block.get("assignment_id") == "sheet"]
 
@@ -864,7 +885,9 @@ def _show_week_from(window, qapp, first_weekday: int) -> str:
     return wanted
 
 
-def _place_sheet_next_week(window, qapp, root) -> tuple[date, str]:
+def _ask_sheet_next_week(window, qapp, root) -> tuple[str, str, str]:
+    """Set up Place now's question for the worksheet and leave it open: the block, its week and next
+    week's start."""
     monday = _week_monday(window)
     next_start = (monday + timedelta(days=7)).isoformat()
     _put_school_in_next_week(window, qapp)
@@ -874,6 +897,13 @@ def _place_sheet_next_week(window, qapp, root) -> tuple[date, str]:
     assert _qml(root, "homeworkCount").property("text") == "1"
     _bridge(window).week.planOne("sheet")
     _assert_question(_wait_for_question(window, qapp))
+    wait_until(qapp, lambda: not window.session.busy)
+    return _homework_block(window, "sheet")["id"], window.session.week_start, next_start
+
+
+def _place_sheet_next_week(window, qapp, root) -> tuple[date, str]:
+    monday = _week_monday(window)
+    _block_id, _asked_week, next_start = _ask_sheet_next_week(window, qapp, root)
     _answer(window, qapp, "yes")
     wait_until(qapp, lambda: _snack(window) == PLACED_NEXT_MONDAY and not window.session.busy)
     _wait_saved(window, qapp)
@@ -898,10 +928,13 @@ def test_place_now_with_no_room_this_week_asks_about_next_week(qapp, window) -> 
         this_before = [dict(block) for block in window.session.blocks]
         next_before = _stored_week(window, qapp, next_start)
         said_before = _snack(window)
+        undo_before = list(window.session._undo)
 
         _bridge(window).week.planOne("sheet")
         _assert_question(_wait_for_question(window, qapp))
 
+        assert window.session._undo == undo_before
+        assert not window.session.dirty
         assert [dict(block) for block in window.session.blocks] == this_before
         assert _stored_week(window, qapp, next_start) == next_before
         assert _snack(window) == said_before
@@ -1012,6 +1045,142 @@ def test_cancel_leaves_both_weeks_alone(qapp, window) -> None:
         _with_study_hours(window, qapp, hours or [])
 
 
+def test_a_failed_read_of_next_week_says_an_error_and_leaves_both_weeks_alone(
+    qapp, window, monkeypatch
+) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    try:
+        _block_id, asked_week, next_start = _ask_sheet_next_week(window, qapp, root)
+        this_before = [dict(block) for block in window.session.blocks]
+        this_stored_before = _stored_week(window, qapp, asked_week)
+        next_before = _stored_week(window, qapp, next_start)
+        undo_before = window.session.can_undo()
+        tried = _fail_next_week_read(window, monkeypatch, next_start)
+
+        _bridge(window).sheets.answer("yes")
+        wait_until(qapp, lambda: not _ask(window) and not window.session.busy)
+        _pump(qapp)
+
+        assert tried == [f"/api/week?week_start={next_start}"]
+        assert _snack(window) != ""
+        assert not _snack(window).startswith("Placed")
+        assert str(_bridge(window).property("snackAction")) == ""
+        assert not window.session.planning
+        assert window.session.pending_save is None
+        assert not window.session.dirty
+        assert window.session.can_undo() == undo_before
+        assert [dict(block) for block in window.session.blocks] == this_before
+        assert _stored_week(window, qapp, asked_week) == this_stored_before
+        assert _stored_week(window, qapp, next_start) == next_before
+    finally:
+        _with_study_hours(window, qapp, hours or [])
+
+
+@pytest.mark.parametrize(
+    "change", ["open week", "revision", "block deleted", "save in flight", "busy", "unsaved edit"]
+)
+def test_yes_refuses_and_writes_nothing_when_the_week_changed(qapp, window, change: str) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    try:
+        block_id, asked_week, next_start = _ask_sheet_next_week(window, qapp, root)
+        this_before = [dict(block) for block in window.session.blocks]
+        this_stored_before = _stored_week(window, qapp, asked_week)
+        next_before = _stored_week(window, qapp, next_start)
+        undo_before = window.session.can_undo()
+
+        if change == "open week":
+            window.session.week_start = (
+                date.fromisoformat(asked_week) - timedelta(days=7)
+            ).isoformat()
+            expected = WEEK_CONFLICT
+        elif change == "revision":
+            window.session.revision = window.session.revision + 1
+            expected = WEEK_CONFLICT
+        elif change == "block deleted":
+            window.session.delete_block(block_id)
+            window.session.save()
+            _wait_saved(window, qapp)
+            this_before = [dict(block) for block in window.session.blocks]
+            this_stored_before = _stored_week(window, qapp, asked_week)
+            next_before = _stored_week(window, qapp, next_start)
+            undo_before = window.session.can_undo()
+            expected = WEEK_CONFLICT
+        elif change == "unsaved edit":
+            window.session.dirty = True
+            expected = SAVING_WAIT
+        elif change == "save in flight":
+            window.session.pending_save = {"weeks": []}
+            expected = SAVING_WAIT
+        else:
+            # A request that is not a plan, as a background reload of the week is.
+            window.session._begin()
+            expected = SAVING_WAIT
+
+        ticket_before = window.session._ticket
+        _bridge(window).sheets.answer("yes")
+
+        # Read before any event runs: the faked states below are not real ones to act on.
+        assert window.session._ticket == ticket_before
+        assert window.session.busy is (change == "busy")
+        assert _snack(window) == expected
+        assert str(_bridge(window).property("snackAction")) == ""
+        window.session.pending_save = None
+        window.session.dirty = False
+        window.session.busy = False
+        wait_until(qapp, lambda: not _ask(window))
+        _pump(qapp, 6)
+
+        assert [dict(block) for block in window.session.blocks] == this_before
+        assert _stored_week(window, qapp, asked_week) == this_stored_before
+        assert _stored_week(window, qapp, next_start) == next_before
+        assert window.session.can_undo() == undo_before
+    finally:
+        window.session.pending_save = None
+        window.session.busy = False
+        window.session.dirty = False
+        _with_study_hours(window, qapp, hours or [])
+
+
+def test_a_session_deleted_while_next_week_is_solved_stays_deleted(
+    qapp, window, monkeypatch
+) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    try:
+        block_id, _asked_week, next_start = _ask_sheet_next_week(window, qapp, root)
+        next_before = _stored_week(window, qapp, next_start)
+        real = window.session.client.request
+        deleted: list[str] = []
+
+        def request(method, path, body, ok, error) -> None:
+            def late(data) -> None:
+                window.session.delete_block(block_id)
+                deleted.append(block_id)
+                ok(data)
+
+            solving = method == "POST" and path == "/api/solve"
+            real(method, path, body, late if solving else ok, error)
+
+        monkeypatch.setattr(window.session.client, "request", request)
+        _bridge(window).sheets.answer("yes")
+        wait_until(qapp, lambda: bool(deleted) and not window.session.busy)
+        _pump(qapp, 6)
+
+        assert _snack(window) == WEEK_CONFLICT
+        assert not _sheet_blocks(window.session.blocks)
+        assert _stored_week(window, qapp, next_start) == next_before
+    finally:
+        _with_study_hours(window, qapp, hours or [])
+
+
 def test_due_this_week_is_not_offered_next_week(qapp, window) -> None:
     root = _reset(window, qapp)
     hours = _with_study_hours(
@@ -1077,6 +1246,60 @@ def test_undo_after_placing_next_week_restores_both_weeks(qapp, window) -> None:
         _with_study_hours(window, qapp, hours or [])
 
 
+def test_focus_splitting_places_the_chunks_and_one_undo_removes_them(qapp, window) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    before_prefs = dict(window.session.preferences or {})
+    try:
+        saved: list[bool] = []
+        window.session.save_preferences(
+            {
+                "auto_split_pomodoro": True,
+                "timer_work_min": 30,
+                "timer_break_min": 15,
+                "timer_long_break_min": 30,
+                "timer_long_break_every": 4,
+            },
+            then=saved.append,
+        )
+        wait_until(qapp, lambda: bool(saved) and not window.session.busy)
+        assert saved == [True]
+        _block_id, _asked_week, next_start = _ask_sheet_next_week(window, qapp, root)
+        _answer(window, qapp, "yes")
+
+        split_words = PLACED_NEXT_MONDAY + " Split 1 into focus sessions and breaks."
+        wait_until(qapp, lambda: _snack(window) == split_words and not window.session.busy)
+        _wait_saved(window, qapp)
+        _pump(qapp)
+
+        assert _snack(window) == split_words
+        assert str(_bridge(window).property("snackAction")) == "UNDO"
+        stored = _stored_week(window, qapp, next_start)
+        chunks = [block for block in stored["blocks"] if block.get("pomodoro_role")]
+        assert sorted(block["pomodoro_role"] for block in chunks) == ["break", "work", "work"]
+        work = [block for block in chunks if block["pomodoro_role"] == "work"]
+        work.sort(key=lambda block: block["start"])
+        assert [block["duration_min"] for block in work] == [30, 30]
+        assert [block["start"] for block in work] == ["17:00", "17:45"]
+        assert [block["days"] for block in work] == [[0], [0]]
+        breaks = [block for block in chunks if block["pomodoro_role"] == "break"]
+        assert [block["duration_min"] for block in breaks] == [15]
+
+        _press(window, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        _waiting_again(window, qapp, root, "sheet")
+        _wait_saved(window, qapp)
+        assert _snack(window).startswith("Undid")
+        after = _stored_week(window, qapp, next_start)
+        assert not [block for block in after["blocks"] if block.get("pomodoro_role")]
+        assert not _sheet_blocks(after["blocks"])
+        assert any(item["id"] == "school" for item in after["blocks"])
+    finally:
+        window.session.preferences = before_prefs
+        _with_study_hours(window, qapp, hours or [])
+
+
 def test_on_a_weekend_place_now_offers_next_week(qapp, window) -> None:
     root = _reset(window, qapp)
     hours = _with_study_hours(
@@ -1099,6 +1322,50 @@ def test_on_a_weekend_place_now_offers_next_week(qapp, window) -> None:
         assert (placed[0]["days"], placed[0]["start"]) == ([0], "17:00")
     finally:
         CLOCK.set(thursday)
+        _with_study_hours(window, qapp, hours or [])
+
+
+@pytest.mark.parametrize("offset", [-7, 7], ids=["past", "future"])
+def test_a_past_or_future_week_never_offers_next_week(qapp, window, offset: int) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    try:
+        session = window.session
+        target = (date.fromisoformat(session.week_start) + timedelta(days=offset)).isoformat()
+        session.load_week(target)
+        wait_until(qapp, lambda: not session.busy and session.week_start == target)
+        _homework(
+            window,
+            "sheet",
+            "Math worksheet",
+            60,
+            (date.fromisoformat(target) + timedelta(days=21)).isoformat(),
+        )
+        session.add_block(
+            {**_homework_block(window, "sheet"), "days": [0, 1, 2, 3, 4, 5, 6]}
+        )
+        session.save()
+        _wait_saved(window, qapp)
+        settled(qapp, window)
+        _pump(qapp)
+        assert _qml(root, "homeworkCount").property("text") == "1"
+
+        _bridge(window).week.planOne("sheet")
+        wait_until(qapp, lambda: not session.busy and _snack(window) != "")
+        _pump(qapp, 6)
+
+        assert _ask(window) == {}
+        if offset < 0:
+            assert _snack(window) == (
+                "That week is over. Open this week or a later one, then plan again."
+            )
+            assert not _homework_block(window, "sheet").get("start")
+        else:
+            assert _snack(window) == "Placed Math worksheet on Mon 17:00."
+            assert _homework_block(window, "sheet")["start"] == "17:00"
+    finally:
         _with_study_hours(window, qapp, hours or [])
 
 
@@ -1131,6 +1398,35 @@ def test_last_night_of_the_week_offers_next_week(qapp, window) -> None:
         assert not _snack(window).startswith("Placed")
         assert not _homework_block(window, "sheet").get("start")
         assert _qml(root, "homeworkCount").property("text") == "1"
+    finally:
+        CLOCK.set(thursday)
+        _with_study_hours(window, qapp, hours or [])
+
+
+def test_yes_on_the_last_night_of_the_week_places_it_next_week(qapp, window) -> None:
+    root = _reset(window, qapp)
+    hours = _with_study_hours(
+        window, qapp, [{"days": [0], "start": "17:00", "end": "21:00"}]
+    )
+    thursday = CLOCK.now()
+    try:
+        monday = _week_monday(window)
+        CLOCK.set(
+            datetime.fromisoformat(monday.isoformat())
+            + timedelta(days=6, hours=23, minutes=50)
+        )
+        window._material_page.publish()
+        _pump(qapp)
+
+        _place_sheet_next_week(window, qapp, root)
+
+        assert _snack(window) == PLACED_NEXT_MONDAY
+        assert str(_bridge(window).property("snackAction")) == "UNDO"
+        assert window.session.week_start == monday.isoformat()
+        stored = _stored_week(window, qapp, (monday + timedelta(days=7)).isoformat())
+        placed = _sheet_blocks(stored["blocks"])
+        assert len(placed) == 1
+        assert (placed[0]["days"], placed[0]["start"]) == ([0], "17:00")
     finally:
         CLOCK.set(thursday)
         _with_study_hours(window, qapp, hours or [])
@@ -1272,6 +1568,97 @@ def test_a_week_from_another_first_day_saves_both_weeks_without_doubling(qapp, w
         assert placed[0]["duration_min"] == 60
         assert "prefer_earliest" not in placed[0]
         assert any(item["id"] == "school" for item in shared["blocks"])
+
+        _press(window, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        _waiting_again(window, qapp, root, "sheet")
+        _wait_saved(window, qapp)
+        assert _snack(window).startswith("Undid")
+        after_undo = _stored_week(window, qapp, shared_monday)
+        assert not _sheet_blocks(after_undo["blocks"])
+        assert any(item["id"] == "school" for item in after_undo["blocks"])
+
+        _press(
+            window,
+            Qt.Key.Key_Z,
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        )
+        wait_until(
+            qapp,
+            lambda: not window.session.busy
+            and _qml(root, "homeworkCount").property("text") == "0",
+        )
+        _wait_saved(window, qapp)
+        _pump(qapp)
+        after_redo = _stored_week(window, qapp, shared_monday)
+        placed = _sheet_blocks(after_redo["blocks"])
+        assert len(placed) == 1
+        assert placed[0]["start"] == "17:00"
+        assert placed[0]["duration_min"] == 60
+    finally:
+        if hours is not None:
+            _with_study_hours(window, qapp, hours or [])
+
+
+def test_a_waiting_session_in_the_shared_stored_week_moves_once_on_a_wednesday_start(
+    qapp, window
+) -> None:
+    _reset(window, qapp)
+    hours: list[dict] | None = None
+    try:
+        shown = _show_week_from(window, qapp, 2)
+        next_date = date.fromisoformat(shown) + timedelta(days=7)
+        shared_monday = (next_date - timedelta(days=next_date.weekday())).isoformat()
+
+        hours = _with_study_hours(
+            window, qapp, [{"days": [2], "start": "17:00", "end": "21:00"}]
+        )
+
+        # A waiting session stored in the shared Monday week, as a Monday-start week or the phone
+        # leaves it, has days on both sides of the seam.
+        session = window.session
+        session.first_weekday = 0
+        session.follow_first_weekday(0)
+        _pump(qapp, 10)
+        wait_until(qapp, lambda: not session.busy)
+        session.load_week(shared_monday)
+        wait_until(qapp, lambda: not session.busy and session.week_start == shared_monday)
+        _homework(
+            window,
+            "sheet",
+            "Math worksheet",
+            60,
+            (next_date + timedelta(days=14)).isoformat(),
+        )
+        session.add_block(
+            {**_homework_block(window, "sheet"), "days": [0, 1, 2, 3, 4, 5, 6]}
+        )
+        session.save()
+        _wait_saved(window, qapp)
+        assert session.week_start == shared_monday
+
+        _show_week_from(window, qapp, 2)
+        _pref(window, clock_24h=True)
+        window._material_page.publish()
+        _pump(qapp)
+        waiting = _homework_block(window, "sheet")
+        assert not waiting.get("start")
+        waiting_id = waiting["id"]
+
+        _bridge(window).week.planOne("sheet")
+        _assert_question(_wait_for_question(window, qapp))
+        _answer(window, qapp, "yes")
+        placed_words = "Placed Math worksheet next week on Wed 17:00."
+        wait_until(qapp, lambda: _snack(window) == placed_words and not window.session.busy)
+        _wait_saved(window, qapp)
+        _pump(qapp)
+
+        shared = _stored_week(window, qapp, shared_monday)
+        placed = _sheet_blocks(shared["blocks"])
+        assert len(placed) == 1
+        assert placed[0]["id"] == waiting_id
+        assert placed[0]["start"] == "17:00"
+        assert placed[0]["duration_min"] == 60
+        assert not _sheet_blocks(window.session.blocks)
     finally:
         if hours is not None:
             _with_study_hours(window, qapp, hours or [])

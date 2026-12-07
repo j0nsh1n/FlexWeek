@@ -12,6 +12,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+import flexweek_engine
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
@@ -57,6 +58,7 @@ WALKED = {
     "recovery-file",
     "block-save",
     "doubled-weeks",
+    "place-next-week",
 }
 
 
@@ -83,6 +85,20 @@ def alarm_question() -> dict:
         "answers": [
             {"id": "stay", "label": "Cancel", "kind": "text"},
             {"id": "delete", "label": "Delete", "kind": "danger"},
+        ],
+    }
+
+
+def next_week_question() -> dict:
+    """What Place now asks when this week has no room; it is built inside the handler, so the words are
+    repeated."""
+    return {
+        "id": "place-next-week",
+        "title": "Place now",
+        "body": flexweek_engine.NEXT_WEEK_QUESTION,
+        "answers": [
+            {"id": "stay", "label": "Cancel", "kind": "text"},
+            {"id": "yes", "label": "Place next week", "kind": "filled", "default": True},
         ],
     }
 
@@ -138,6 +154,7 @@ def poses(window: NativeWindow) -> list[tuple[str, object]]:
         ("recovery-file", put(NativeWindow.recovery_file_question())),
         ("block-save", lambda: block_save(window, put)),
         ("doubled-weeks", put(doubled_question())),
+        ("place-next-week", put(next_week_question())),
         ("four-plain-answers", put(FOUR_ANSWERS)),
         ("edited-weeks", lambda: sheets.pose_edited(NativeWindow._edited_ask(EDITED_LINE), lambda _a: None)),
     ]
