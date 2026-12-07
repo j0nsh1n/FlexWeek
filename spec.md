@@ -404,12 +404,18 @@ step can be undone and Retry save when a save failed. It stays at least 10
 seconds when it offers Undo, and waits while the pointer or keyboard is on it.
 A message about a change that changed nothing (Plan my homework finding nothing
 new, Place now finding the same time) offers no Undo.
-Material's Week drawer also offers Place now on a homework card (its menu, or
-Enter on the card): that homework goes at the earliest free time from now that
+Material's Week drawer also offers Place now on a homework card (its menu;
+Enter on the card opens Edit): that homework goes at the earliest free time from now that
 fits all of it, inside Study hours and around fixed time and the usual gaps, on
 the next day with room when today has none. The message names the day and time
-("Placed Math worksheet on Thu 5:45 PM."), or says there is no free time this
-week. Ctrl+N starts a new homework and F1 opens Help. Ctrl+C, Ctrl+D and Delete
+("Placed Math worksheet on Thu 5:45 PM."). With no free time left this week, in
+the week that holds today and for homework not due before next week starts, it
+asks "No time left this week. Place it next week?" (Cancel, Place next week).
+Showing the question changes nothing. Yes places it in next week, stays on the
+open week and is one Undo step; a pinned session that already passed stays and
+next week gets a copy. A full next week says "No free time next week for
+Math worksheet either." and changes nothing. Otherwise it says there is no free
+time this week. Ctrl+N starts a new homework and F1 opens Help. Ctrl+C, Ctrl+D and Delete
 copy, duplicate and delete the block with keyboard focus; Delete asks first and
 can be undone. Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. Number keys
 (1 to 5, on by default) and letter keys (T, D, W, M, J, K, C, P, Z and F, off
