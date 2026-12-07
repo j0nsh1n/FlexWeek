@@ -717,6 +717,10 @@ fn moving_a_session_to_next_week_takes_it_out_of_this_one_and_keeps_next_weeks_b
     let mut sheet = flex_block("b-sheet", "sheet", "Math worksheet", 60, &[5, 6]);
     sheet["earliest"] = json!("2026-09-26T10:00");
     sheet["latest"] = json!("2026-09-30T23:59");
+    sheet["missed_days"] = json!([5]);
+    sheet["removed_days"] = json!([6]);
+    sheet["completed_day"] = json!(5);
+    sheet["prefer_earliest"] = json!(true);
     let this_week = vec![school.clone(), sheet.clone()];
     let next_week = vec![school.clone()];
 
@@ -742,6 +746,10 @@ fn moving_a_session_to_next_week_takes_it_out_of_this_one_and_keeps_next_weeks_b
     assert!(copy.get("pinned").is_none());
     assert!(copy.get("earliest").is_none());
     assert!(copy.get("latest").is_none());
+    assert!(copy.get("missed_days").is_none());
+    assert!(copy.get("removed_days").is_none());
+    assert!(copy.get("completed_day").is_none());
+    assert!(copy.get("prefer_earliest").is_none());
 
     // Without a due date the copy is open all week.
     let open = move_to_next_week(
@@ -772,25 +780,6 @@ fn moving_a_session_to_next_week_takes_it_out_of_this_one_and_keeps_next_weeks_b
     assert_eq!(moved.next_week[1], existing);
     assert_eq!(moved.next_week[2]["id"], "fresh-sheet");
     assert_eq!(moved.next_week[2]["duration_min"], 60);
-
-    // A pinned past session keeps its start here; the copy in next week has neither start nor pin.
-    let mut missed = flex_block("b-missed", "sheet", "Math worksheet", 60, &[1]);
-    missed["start"] = json!("16:00");
-    missed["pinned"] = json!(true);
-    let moved = move_to_next_week(
-        &[school.clone(), missed.clone()],
-        &next_week,
-        "b-missed",
-        Some("2026-09-30"),
-        "2026-09-28",
-        "fresh-missed",
-    )
-    .unwrap();
-    assert_eq!(moved.this_week, vec![school.clone(), missed]);
-    let copy = moved.next_week.last().unwrap();
-    assert_eq!(copy["id"], "fresh-missed");
-    assert!(copy.get("start").is_none());
-    assert!(copy.get("pinned").is_none());
 
     assert!(
         move_to_next_week(
@@ -839,6 +828,67 @@ fn a_pinned_session_that_already_has_a_start_stays_in_this_week_and_next_week_ge
     assert_eq!(copy["days"], json!([0, 1, 2]));
     assert!(copy.get("start").is_none());
     assert!(copy.get("pinned").is_none());
+}
+
+#[test]
+fn a_waiting_session_already_in_the_shared_next_week_is_replaced_in_place() {
+    // A week on screen that does not start on Monday covers two stored weeks for a while, so the
+    // same waiting session can be listed in both. Moving it to next week must leave one block.
+    let school = locked_block("school", "School", "08:00", 360, &[0]);
+    let mut waiting = flex_block("b-sheet", "sheet", "Math worksheet", 60, &[5, 6]);
+    waiting["earliest"] = json!("2026-09-26T10:00");
+    waiting["missed_days"] = json!([5]);
+    let this_week = vec![school.clone(), waiting.clone()];
+    let next_week = vec![school.clone(), waiting.clone()];
+
+    let moved = move_to_next_week(
+        &this_week,
+        &next_week,
+        "b-sheet",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(moved.block_id, "b-sheet");
+    assert_eq!(moved.this_week, vec![school.clone()]);
+    assert_eq!(moved.next_week.len(), 2);
+    assert_eq!(moved.next_week[0], school);
+    let ids: Vec<&str> = moved
+        .next_week
+        .iter()
+        .map(|block| block["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["school", "b-sheet"]);
+    assert!(
+        !moved
+            .next_week
+            .iter()
+            .any(|block| block["id"] == "fresh-sheet")
+    );
+    let copy = &moved.next_week[1];
+    assert_eq!(copy["duration_min"], 60);
+    assert_eq!(copy["days"], json!([0, 1, 2]));
+    assert!(copy.get("start").is_none());
+    assert!(copy.get("earliest").is_none());
+    assert!(copy.get("missed_days").is_none());
+
+    // A block with that id that already has a time is some other state: the copy takes the fresh id.
+    let mut placed_same = waiting.clone();
+    placed_same["start"] = json!("16:00");
+    let moved = move_to_next_week(
+        &this_week,
+        &[school.clone(), placed_same.clone()],
+        "b-sheet",
+        Some("2026-09-30"),
+        "2026-09-28",
+        "fresh-sheet",
+    )
+    .unwrap();
+    assert_eq!(moved.block_id, "fresh-sheet");
+    assert_eq!(moved.next_week.len(), 3);
+    assert_eq!(moved.next_week[1], placed_same);
+    assert_eq!(moved.next_week[2]["id"], "fresh-sheet");
 }
 
 #[test]

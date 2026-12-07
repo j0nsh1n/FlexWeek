@@ -387,15 +387,16 @@ pub fn plan_sentence(placed: i64, waiting: i64, left: &[(String, i64)]) -> Strin
     said
 }
 
-/// Where Place now put one block, or that it found no room this week.
-pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, String> {
+/// The block's title and where it was placed, or None when it has no start day to name.
+fn placed_place(block: &Value, week_start: &str) -> Result<(String, Option<String>), String> {
     let title = opt_text(block, "title")?
         .filter(|text| !text.is_empty())
-        .unwrap_or("this homework");
+        .unwrap_or("this homework")
+        .to_string();
     let start = opt_text(block, "start")?.filter(|text| !text.is_empty());
     let first_day = first_day_of(block)?;
     let (Some(start), Some(day_index)) = (start, first_day) else {
-        return Ok(format!("No free time this week for {title}."));
+        return Ok((title, None));
     };
     let names = shown::day_names(week_start, false).map_err(|error| error.message)?;
     let day = usize::try_from(day_index)
@@ -403,7 +404,16 @@ pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, Str
         .and_then(|index| names.get(index))
         .ok_or_else(|| format!("day index {day_index} out of range"))?;
     let time = weekmodel::hhmm_text(start).map_err(|error| error.message)?;
-    Ok(format!("Placed {title} on {day} {time}."))
+    Ok((title, Some(format!("{day} {time}"))))
+}
+
+/// Where Place now put one block, or that it found no room this week.
+pub fn place_now_sentence(block: &Value, week_start: &str) -> Result<String, String> {
+    let (title, place) = placed_place(block, week_start)?;
+    Ok(match place {
+        Some(place) => format!("Placed {title} on {place}."),
+        None => format!("No free time this week for {title}."),
+    })
 }
 
 /// Next shown week's first day, or None when it should not be offered.
@@ -461,10 +471,23 @@ pub fn move_to_next_week(
         ));
     }
     let stays = truthy(source.get("pinned")) && truthy(source.get("start"));
+    // A week on screen that does not start on Monday can show the same waiting session in next week
+    // too. That entry is this session, not another one, so the move replaces it rather than adding a
+    // second copy beside it.
+    let assignment = source.get("assignment_id").cloned().unwrap_or(Value::Null);
+    let waiting_at = if stays {
+        None
+    } else {
+        next_week.iter().position(|block| {
+            block.get("id").and_then(Value::as_str) == Some(block_id)
+                && block.get("assignment_id").cloned().unwrap_or(Value::Null) == assignment
+                && !truthy(block.get("start"))
+        })
+    };
     let shares_id = next_week
         .iter()
         .any(|block| block.get("id").and_then(Value::as_str) == Some(block_id));
-    let copy_id = if stays || shares_id {
+    let copy_id = if stays || (waiting_at.is_none() && shares_id) {
         fresh_id
     } else {
         block_id
@@ -477,7 +500,16 @@ pub fn move_to_next_week(
             .collect(),
         None => (0..=6).map(Value::from).collect(),
     };
-    for key in ["start", "pinned", "earliest", "latest"] {
+    for key in [
+        "start",
+        "pinned",
+        "earliest",
+        "latest",
+        "missed_days",
+        "removed_days",
+        "completed_day",
+        "prefer_earliest",
+    ] {
         copy.shift_remove(key);
     }
     copy.insert("id".into(), Value::String(copy_id.to_string()));
@@ -490,7 +522,11 @@ pub fn move_to_next_week(
         }
     }
     let mut moved = next_week.to_vec();
-    moved.push(Value::Object(copy));
+    if let Some(position) = waiting_at {
+        moved[position] = Value::Object(copy);
+    } else {
+        moved.push(Value::Object(copy));
+    }
     Ok(NextWeekMove {
         this_week: kept,
         next_week: moved,
@@ -500,21 +536,11 @@ pub fn move_to_next_week(
 
 /// Where Place now put one block in next week, or that next week has no room for it.
 pub fn next_week_sentence(block: &Value, week_start: &str) -> Result<String, String> {
-    let title = opt_text(block, "title")?
-        .filter(|text| !text.is_empty())
-        .unwrap_or("this homework");
-    let start = opt_text(block, "start")?.filter(|text| !text.is_empty());
-    let first_day = first_day_of(block)?;
-    let (Some(start), Some(day_index)) = (start, first_day) else {
-        return Ok(format!("No free time next week for {title} either."));
-    };
-    let names = shown::day_names(week_start, false).map_err(|error| error.message)?;
-    let day = usize::try_from(day_index)
-        .ok()
-        .and_then(|index| names.get(index))
-        .ok_or_else(|| format!("day index {day_index} out of range"))?;
-    let time = weekmodel::hhmm_text(start).map_err(|error| error.message)?;
-    Ok(format!("Placed {title} next week on {day} {time}."))
+    let (title, place) = placed_place(block, week_start)?;
+    Ok(match place {
+        Some(place) => format!("Placed {title} next week on {place}."),
+        None => format!("No free time next week for {title} either."),
+    })
 }
 
 /// Turn each placed homework block into focus chunks and breaks when `auto_split_pomodoro` is on.
